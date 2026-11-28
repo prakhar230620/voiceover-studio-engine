@@ -1,0 +1,11 @@
+{
+  "name": "voiceover-studio-engine",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "dependencies": {
+    "@vercel/blob": "2.3.0",
+    "@vercel/connect": "2.9.5"
+  }
+}

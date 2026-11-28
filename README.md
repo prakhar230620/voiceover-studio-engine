@@ -1,3 +1,79 @@
 # Voiceover Studio Engine
 
-Fish Audio-powered private voice cloning and YouTube narration platform. Source deployment will be committed in the next changeset.
+A private, Fish Audio-powered voiceover service with a browser studio, an authenticated REST API, and a remote MCP endpoint for compatible AI agents.
+
+## Current V1 capabilities
+
+- Create reusable private Fish Audio voice profiles from uploaded reference recordings.
+- Require the operator to confirm that the speaker owns the voice or has authorized cloning.
+- Generate English, Hindi, or auto-detected script narration with a saved voice profile.
+- Split long scripts into durable, resumable generation jobs and process one synthesis section per request.
+- Store source recordings, metadata, generated sections, and final audio in private Vercel Blob storage.
+- Issue short-lived signed download URLs for completed MP3 files.
+- Provide an authenticated browser dashboard, REST endpoint (`/api/v1`), and MCP Streamable HTTP endpoint (`/api/mcp`).
+
+## Providers and deployment
+
+- Runtime: Vercel Node.js Functions, pinned to Node 22 for compatibility.
+- Region: `bom1`.
+- Speech: Fish Audio (`s2.1-pro` by default).
+- Provider authentication: Vercel Connect connector `fish-audio/lime-park`. The Fish Audio key is never sent to the browser or to an agent.
+- Storage: private Vercel Blob store.
+
+## Required environment variables
+
+Vercel Connect and private Blob create their own platform credentials. Configure these app variables in all required Vercel environments:
+
+- `VOICEOVER_STUDIO_ADMIN_TOKEN`: browser-owner token.
+- `VOICEOVER_STUDIO_AGENT_TOKEN`: separate token for MCP / agent use.
+- `VOICEOVER_DOWNLOAD_SECRET`: HMAC signing secret for temporary download links.
+- `FISH_CONNECTOR_REF`: `fish-audio/lime-park`.
+- `FISH_AUDIO_MODEL`: `s2.1-pro` (or `s2.1-pro-free` for evaluation).
+- `VOICEOVER_MAX_UPLOAD_BYTES`: `4194304` (4 MiB; Vercel Function request-size constraint).
+
+Do not put a Fish Audio API key in `.env`, source files, browser code, or AI agent configuration. The server obtains the provider token at runtime using `@vercel/connect`.
+
+## Authentication
+
+All `/api/v1` routes except the initial `auth.check` exchange require a Bearer token. Use the admin token for the browser owner session and the agent token for external clients. The MCP endpoint requires a Bearer token and exposes a constrained voiceover tool set. For MCP JSON/base64 uploads, the reference-audio limit is 3 MiB to keep the encoded request under the Vercel Function body limit; the browser multipart uploader allows up to 4 MiB.
+
+## REST API
+
+Send JSON requests to `POST /api/v1` with an `action` field. Supported actions include:
+
+- `auth.check` — validate a supplied token (token is in the JSON body only for this exchange).
+- `system.health`, `system.test` — service and Fish Audio connection checks.
+- `voices.list`, `voices.create`, `voices.delete` — private voice profile management. `voices.create` uses multipart form data with `audio`, `title`, `description`, and `consentConfirmed=true`.
+- `jobs.create`, `jobs.process`, `jobs.get`, `jobs.list`, `jobs.retry` — create and resume voiceover jobs.
+
+The job API deliberately returns a job ID and processes one section per `jobs.process` call. Keep calling until `status` is `completed`, then use `downloadUrl` from the returned job. This avoids relying on a single long-running HTTP function for a complete long-form script.
+
+## MCP
+
+Endpoint: `/api/mcp` (Streamable HTTP / JSON-RPC).
+
+Tools: `list_voices`, `create_voice_profile`, `generate_voiceover`, `process_generation`, `get_generation_status`, `get_download_url`, and `test_fish_connection`.
+
+For long scripts, an agent should call `generate_voiceover`, repeatedly call `process_generation`, inspect status, then call `get_download_url` when finished.
+
+## Local checks
+
+```bash
+node --check api/v1.mjs
+node --check api/mcp.mjs
+node --check api/download.mjs
+node --check lib/core.mjs
+node --check app.js
+```
+
+## V1 limitations
+
+- The V1 export format is MP3. Audio chunks are assembled without transcoding; WAV/Opus concatenation is intentionally not exposed as a selectable output.
+- Each reference upload is limited to 4 MiB to stay below the Vercel Function request body limit.
+- The browser keeps an active tab open while processing the job. An MCP client can process the same job in separate tool calls and resume later.
+- Authentication tokens are single-account credentials for this first release; multi-user accounts, per-user storage isolation, quotas, and billing are future work.
+- Long-running audio generation is resumable but not yet driven by a scheduled background queue. It advances when the browser or agent calls the processing endpoint.
+
+## Voice rights
+
+Only create profiles from your own voice or recordings for which the speaker has given permission. Keep voice profiles private and delete them when no longer needed.

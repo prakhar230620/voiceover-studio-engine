@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0b1020">
+  <meta name="description" content="Private AI voice cloning and YouTube voiceover studio powered by Fish Audio.">
+  <title>Voiceover Studio — AI Narration Engine</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <div class="ambient ambient-a"></div><div class="ambient ambient-b"></div>
+  <section id="login-screen" class="login-screen">
+    <div class="login-card">
+      <div class="brand-lockup">
+        <div class="brand-mark"><span>V</span></div>
+        <div><div class="brand-name">VOICEOVER<span>STUDIO</span></div><div class="brand-sub">AI NARRATION ENGINE</div></div>
+      </div>
+      <div class="eyebrow">PRIVATE WORKSPACE</div>
+      <h1>Your voice.<br><span>Your next video.</span></h1>
+      <p class="muted">Sign in with your private Voiceover Studio access token to manage voice profiles and generate narration.</p>
+      <form id="login-form" class="stack">
+        <label for="access-token">Access token</label>
+        <input id="access-token" type="password" autocomplete="current-password" placeholder="Paste your access token" required>
+        <button class="btn btn-primary btn-wide" type="submit"><span>Unlock studio</span><span aria-hidden="true">↗</span></button>
+        <div id="login-error" class="form-error" role="alert"></div>
+      </form>
+      <div class="login-foot"><span class="status-dot"></span> Private storage · Server-side Fish Audio credentials</div>
+    </div>
+  </section>
+
+  <div id="app" class="app-shell hidden">
+    <aside class="sidebar">
+      <a class="brand-lockup sidebar-brand" href="#overview">
+        <div class="brand-mark"><span>V</span></div>
+        <div><div class="brand-name">VOICEOVER<span>STUDIO</span></div><div class="brand-sub">AI NARRATION ENGINE</div></div>
+      </a>
+      <div class="nav-label">WORKSPACE</div>
+      <nav class="nav-list">
+        <a class="nav-item active" href="#overview"><span class="nav-icon">◫</span> Overview</a>
+        <a class="nav-item" href="#voice-library"><span class="nav-icon">◉</span> Voice library</a>
+        <a class="nav-item" href="#create-voice"><span class="nav-icon">＋</span> Add a voice</a>
+        <a class="nav-item" href="#generate"><span class="nav-icon">≋</span> Voiceover studio</a>
+        <a class="nav-item" href="#integrations"><span class="nav-icon">⌘</span> AI integrations</a>
+      </nav>
+      <div class="sidebar-bottom">
+        <div class="provider-card"><div class="provider-top"><span class="provider-orb">✦</span><span class="provider-state"><i></i> CONNECTOR READY</span></div><strong>Fish Audio</strong><span class="provider-caption">Connected through Vercel Connect</span></div>
+        <button id="logout-button" class="nav-item logout-button"><span class="nav-icon">⇥</span> Sign out</button>
+      </div>
+    </aside>
+
+    <main class="main-content">
+      <header class="topbar">
+        <div class="breadcrumbs"><span>Workspace</span><b>/</b><strong id="breadcrumb-current">Overview</strong></div>
+        <div class="top-actions"><div id="fish-status" class="connection-pill"><i></i><span>Checking provider</span></div><button id="test-connection" class="btn btn-quiet btn-small">Test connection</button><div class="avatar">P</div></div>
+      </header>
+
+      <section id="overview" class="page-section">
+        <div class="page-heading"><div><div class="eyebrow">YOUR PERSONAL VOICE WORKSPACE</div><h1>Studio overview</h1><p class="muted">Create consistent, natural-sounding narration for every video.</p></div><a href="#generate" class="btn btn-primary">Create voiceover <span>↗</span></a></div>
+        <div class="stats-grid">
+          <article class="stat-card"><div class="stat-icon purple">◉</div><div class="stat-label">SAVED VOICES</div><div id="stat-voices" class="stat-value">—</div><div class="stat-foot">Private voice profiles</div></article>
+          <article class="stat-card"><div class="stat-icon blue">≋</div><div class="stat-label">GENERATIONS</div><div id="stat-jobs" class="stat-value">—</div><div class="stat-foot">Recent narration jobs</div></article>
+          <article class="stat-card"><div class="stat-icon green">✓</div><div class="stat-label">COMPLETED</div><div id="stat-completed" class="stat-value">—</div><div class="stat-foot">Ready to download</div></article>
+          <article class="stat-card"><div class="stat-icon amber">↗</div><div class="stat-label">AI ACCESS</div><div class="stat-value stat-word">ENABLED</div><div class="stat-foot">MCP + REST API</div></article>
+        </div>
+      </section>
+
+      <section id="create-voice" class="page-section section-grid">
+        <article class="panel panel-large">
+          <div class="panel-head"><div><div class="eyebrow">01 / VOICE LIBRARY</div><h2>Create a voice profile</h2><p class="muted">Upload a clean reference clip to create a reusable private voice.</p></div><span class="step-number">01</span></div>
+          <form id="voice-form" class="stack">
+            <div class="field-grid"><div class="field"><label for="voice-title">Voice name</label><input id="voice-title" name="title" maxlength="60" placeholder="e.g. Prakhar Voice" required></div><div class="field"><label for="voice-description">Description <span class="optional">OPTIONAL</span></label><input id="voice-description" name="description" maxlength="300" placeholder="English documentary narration"></div></div>
+            <label class="upload-zone" for="voice-audio"><input id="voice-audio" name="audio" type="file" accept="audio/*,.wav,.mp3,.m4a,.ogg,.flac,.webm" required><span class="upload-icon">↑</span><strong id="file-label">Drop a reference audio file here</strong><span class="muted">or tap to browse · WAV, MP3, M4A, OGG, FLAC, WebM · Max 4 MB</span></label>
+            <label class="consent-row"><input id="voice-consent" type="checkbox" required><span>I own this voice or have explicit permission from the speaker to create a voice clone.</span></label>
+            <div class="form-actions"><span class="muted tiny">10–30 seconds of clean, single-speaker audio is a good starting point.</span><button id="create-voice-button" class="btn btn-primary" type="submit">Create private voice <span>↗</span></button></div>
+            <div id="voice-message" class="inline-message" aria-live="polite"></div>
+          </form>
+        </article>
+        <article class="panel guide-panel"><div class="eyebrow">VOICE QUALITY GUIDE</div><h3>Record once.<br>Reuse everywhere.</h3><div class="guide-wave"><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div><ul class="guide-list"><li><b>One speaker</b><span>Avoid clips with multiple voices.</span></li><li><b>Low background noise</b><span>Skip music, echo and loud fans.</span></li><li><b>Natural speaking</b><span>Use a relaxed, conversational sample.</span></li></ul><div class="privacy-note"><span>▣</span><p><b>Private by default</b><br>Reference recordings are stored in a private Blob store and are not exposed as public links.</p></div></article>
+      </section>
+
+      <section id="generate" class="page-section">
+        <div class="section-title-row"><div><div class="eyebrow">02 / PRODUCTION</div><h2>Voiceover studio</h2><p class="muted">Turn a complete YouTube script into a downloadable narration.</p></div><span class="engine-tag"><i></i> FISH AUDIO ENGINE</span></div>
+        <article class="panel generator-panel">
+          <form id="generate-form" class="stack">
+            <div class="field-grid three-col"><div class="field"><label for="selected-voice">Voice profile</label><select id="selected-voice" required><option value="">Add a voice profile first</option></select></div><div class="field"><label for="language">Script language</label><select id="language"><option value="auto">Auto detect</option><option value="en">English</option><option value="hi">Hindi</option></select></div><div class="field"><label for="model">Voice model</label><select id="model"><option value="s2.1-pro">S2.1 Pro · Recommended</option><option value="s2.1-pro-free">S2.1 Pro · Free evaluation</option><option value="drama-3">Drama 3 · Expressive</option></select></div></div>
+            <div class="field"><div class="label-line"><label for="script">YouTube script</label><span id="char-count" class="counter">0 characters</span></div><textarea id="script" rows="10" maxlength="80000" placeholder="Paste your complete YouTube narration script here..." required></textarea><div class="textarea-foot"><span class="muted tiny">Long scripts are split into smaller sections and processed one at a time.</span><span class="muted tiny">Up to 80,000 characters</span></div></div>
+            <div class="controls-grid"><div class="range-control"><div class="label-line"><label for="speed">Speaking speed</label><strong id="speed-value">1.00×</strong></div><input id="speed" type="range" min="0.5" max="2" step="0.05" value="1"><div class="range-ends"><span>Slower</span><span>Faster</span></div></div><div class="range-control"><div class="label-line"><label for="volume">Volume</label><strong id="volume-value">0 dB</strong></div><input id="volume" type="range" min="-12" max="12" step="1" value="0"><div class="range-ends"><span>Soft</span><span>Louder</span></div></div><div class="field format-note"><label>Export format</label><div class="format-static">MP3 · 128 kbps <span>Optimized for YouTube narration</span></div></div></div>
+            <div class="generator-bottom"><div class="estimate"><span class="estimate-icon">✧</span><span><b>Natural narration</b><small>Chunked generation · Automatic retry on failed jobs</small></span></div><button id="generate-button" class="btn btn-primary btn-generate" type="submit">Generate voiceover <span>↗</span></button></div>
+          </form>
+          <div id="generation-progress" class="progress-panel hidden" aria-live="polite"><div class="progress-top"><div><b id="progress-title">Preparing your narration</b><span id="progress-subtitle">Getting your script ready…</span></div><strong id="progress-percent">0%</strong></div><div class="progress-track"><span id="progress-bar"></span></div><div class="progress-bottom"><span id="progress-steps">0 / 0 sections</span><span id="progress-status">Queued</span></div><div id="progress-error" class="form-error"></div></div>
+          <div id="generation-result" class="result-panel hidden"><div class="result-check">✓</div><div class="result-copy"><b>Your voiceover is ready</b><span id="result-meta">Audio assembled successfully.</span></div><a id="result-download" class="btn btn-primary" href="#" target="_blank" rel="noopener">Download MP3 ↓</a></div>
+        </article>
+      </section>
+
+      <section id="voice-library" class="page-section">
+        <div class="section-title-row"><div><div class="eyebrow">03 / YOUR VOICES</div><h2>Voice library</h2><p class="muted">Private voice profiles created from your reference recordings.</p></div><a href="#create-voice" class="btn btn-quiet">＋ Add voice</a></div>
+        <div id="voices-list" class="voice-grid"><div class="empty-state">Your saved voices will appear here.</div></div>
+      </section>
+
+      <section id="history" class="page-section">
+        <div class="section-title-row"><div><div class="eyebrow">04 / ACTIVITY</div><h2>Recent generations</h2><p class="muted">Track progress and reopen completed narration.</p></div><button id="refresh-jobs" class="btn btn-quiet">↻ Refresh</button></div>
+        <article class="panel history-panel"><div id="jobs-list" class="jobs-list"><div class="empty-state">No generations yet. Your audio jobs will appear here.</div></div></article>
+      </section>
+
+      <section id="integrations" class="page-section">
+        <div class="section-title-row"><div><div class="eyebrow">05 / AUTOMATION</div><h2>AI integrations</h2><p class="muted">Connect Claude and other compatible AI agents to your voiceover engine.</p></div><span class="mcp-badge">MCP READY</span></div>
+        <div class="integration-grid"><article class="panel integration-card"><div class="integration-logo claude-logo">⌘</div><div class="eyebrow">REMOTE MCP SERVER</div><h3>Use it from Claude</h3><p class="muted">Add this remote MCP endpoint to Claude using your separate agent token. Your Fish Audio API key stays on the server.</p><div class="copy-field"><code id="mcp-url"></code><button class="copy-button" data-copy="mcp-url" aria-label="Copy MCP URL">Copy</button></div><div class="integration-footer"><span class="status-dot"></span> Streamable HTTP · Bearer authentication</div></article>
+        <article class="panel integration-card"><div class="integration-logo api-logo">{ }</div><div class="eyebrow">REST API</div><h3>Build your own workflow</h3><p class="muted">Use authenticated HTTP requests from scripts, automation tools or any agent that supports REST.</p><div class="copy-field"><code id="rest-url"></code><button class="copy-button" data-copy="rest-url" aria-label="Copy REST URL">Copy</button></div><div class="integration-footer"><span class="status-dot"></span> JSON + multipart uploads</div></article></div>
+        <article class="panel agent-instructions"><div class="agent-instructions-head"><div><div class="eyebrow">CLAUDE SETUP</div><h3>Connect your voiceover engine</h3></div><button id="copy-claude-config" class="btn btn-quiet btn-small">Copy setup details</button></div><p class="muted">In Claude, add a custom remote MCP connector using the MCP URL above. For authentication, use an Authorization header:</p><pre><code>Authorization: Bearer YOUR_VOICEOVER_STUDIO_AGENT_TOKEN</code></pre><div class="tool-chips"><span>list_voices</span><span>create_voice_profile</span><span>generate_voiceover</span><span>process_generation</span><span>get_generation_status</span><span>get_download_url</span></div><div class="privacy-note"><span>⚿</span><p><b>Separate agent credential</b><br>Use the agent token for Claude. Never paste your Fish Audio key into Claude or a browser.</p></div></article>
+      </section>
+      <footer class="footer"><span>VOICEOVER STUDIO ENGINE · V1.0</span><span>Private voice data · Powered by Fish Audio</span></footer>
+    </main>
+  </div>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <script src="/app.js" defer></script>
+</body>
+</html>
