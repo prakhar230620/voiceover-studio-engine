@@ -14,7 +14,7 @@ A private, Fish Audio-powered voiceover service with a browser studio, an authen
 
 ## Providers and deployment
 
-- Runtime: Vercel Node.js Functions, pinned to Node 22 for compatibility.
+- Runtime: Vercel Node.js Functions on Node.js 22.x LTS.
 - Region: `bom1`.
 - Speech: Fish Audio (`s2.1-pro-free` by default for evaluation; production paid model is not enabled in this V1 deployment).
 - Provider authentication: Vercel Connect connector `fish-audio/lime-park`. The Fish Audio key is never sent to the browser or to an agent.
@@ -30,7 +30,7 @@ Configure these app variables in all required Vercel environments. Supabase cred
 - `FISH_CONNECTOR_REF`: the Vercel Connect Fish Audio connector ID configured on the Vercel project.
 - `FISH_AUDIO_MODEL`: `s2.1-pro-free` for evaluation. The current server forces this model for preview and generation so browser or agent parameters cannot accidentally select a paid model.
 - `VOICEOVER_MAX_UPLOAD_BYTES`: `4194304` (4 MiB; Vercel Function request-size constraint).
-- `SUPABASE_URL`: URL of the dedicated `voiceover-studio-storage` project.
+- `SUPABASE_URL`: URL of the dedicated `Voiceover Studio` project in the `Loryxi` Supabase organization (`fnnoefcdfkyumbmubfwx`).
 - `SUPABASE_SECRET_KEY`: Supabase server secret key (preferred), or `SUPABASE_SERVICE_ROLE_KEY` for legacy service-role keys. Never expose this value to browser code or Claude configuration.
 - `SUPABASE_STORAGE_BUCKET`: `voiceover-private` (optional; this is the default).
 
