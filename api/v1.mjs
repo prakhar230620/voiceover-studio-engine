@@ -26,11 +26,22 @@ async function innerHandler(request) {
     const contentType = request.headers.get('content-type') || '';
 
     if (request.method !== 'GET') {
-      if (contentType.includes('multipart/form-data')) {
-        form = await request.formData();
-        action = String(form.get('action') || action);
-      } else if (contentType.includes('application/json')) {
-        payload = await request.json();
+      if (contentType.toLowerCase().includes('multipart/form-data')) {
+        try {
+          form = await request.formData();
+          action = String(form.get('action') || action);
+        } catch {
+          return jsonResponse({ error: 'Malformed multipart form body.' }, 400);
+        }
+      } else if (contentType.toLowerCase().includes('application/json')) {
+        try {
+          payload = await request.json();
+        } catch {
+          return jsonResponse({ error: 'Malformed JSON body.' }, 400);
+        }
+        if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
+          return jsonResponse({ error: 'JSON body must be an object.' }, 400);
+        }
         action = String(payload.action || action);
       } else if (request.method === 'POST') {
         return jsonResponse({ error: 'Use application/json or multipart/form-data.' }, 415);
