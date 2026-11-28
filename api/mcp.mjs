@@ -184,6 +184,8 @@ async function handler(request) {
   if (!isAuthorized(request, 'agent')) return finish(rpcError(null, -32001, 'Unauthorized. Supply a Voiceover Studio agent token as a Bearer token.', 401));
   const contentType = request.headers.get('content-type') || '';
   if (!contentType.toLowerCase().includes('application/json')) return finish(rpcError(null, -32600, 'Content-Type must be application/json.', 415));
+  const accept = request.headers.get('accept') || 'application/json';
+  if (!accept.includes('application/json') && !accept.includes('text/event-stream')) return finish(rpcError(null, -32600, 'Accept must allow application/json or text/event-stream.', 406));
   const declaredLength = Number(request.headers.get('content-length') || 0);
   if (declaredLength > 4.5 * 1024 * 1024) return finish(rpcError(null, -32600, 'MCP request exceeds the 4.5 MB limit.', 413));
 
@@ -193,11 +195,18 @@ async function handler(request) {
     if (Buffer.byteLength(rawBody, 'utf8') > 4.5 * 1024 * 1024) return finish(rpcError(null, -32600, 'MCP request exceeds the 4.5 MB limit.', 413));
     body = JSON.parse(rawBody);
   } catch { return finish(rpcError(null, -32700, 'Invalid JSON body.')); }
-  if (!body || typeof body !== 'object' || Array.isArray(body) || typeof body.method !== 'string') {
-    return finish(rpcError(body?.id ?? null, -32600, 'Invalid JSON-RPC request.'));
+  if (!body || typeof body !== 'object' || Array.isArray(body) || body.jsonrpc !== '2.0' || typeof body.method !== 'string') {
+    return finish(rpcError(body?.id ?? null, -32600, 'Invalid JSON-RPC 2.0 request.'));
   }
-  const id = body?.id ?? null;
-  const method = body?.method;
+  const method = body.method;
+  const isNotification = method.startsWith('notifications/');
+  if (!isNotification && !Object.hasOwn(body, 'id')) {
+    return finish(rpcError(null, -32600, 'JSON-RPC requests must include an id.'));
+  }
+  const id = body.id ?? null;
+  if (id !== null && typeof id !== 'string' && typeof id !== 'number') {
+    return finish(rpcError(null, -32600, 'JSON-RPC id must be a string, number, or null.'));
+  }
   responseProtocolVersion = method === 'initialize'
     ? (body.params?.protocolVersion || '2025-11-25')
     : (request.headers.get('MCP-Protocol-Version') || '2025-11-25');
