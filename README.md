@@ -76,6 +76,8 @@ For long scripts, an agent should call `generate_voiceover`, repeatedly call `pr
 3. Add `SUPABASE_URL`, `SUPABASE_SECRET_KEY` (or `SUPABASE_SERVICE_ROLE_KEY`), and `SUPABASE_STORAGE_BUCKET=voiceover-private` to Vercel Production, Preview, and Development environments. Keep the secret key server-side only.
 4. Redeploy, then call the MCP tool `test_storage_connection` or REST action `system.storage`. A successful result reports private upload/read/delete, size/SHA-256 verification, and the Postgres generation-lock round trip. The SQL script also installs atomic lease-lock RPCs so concurrent Claude/UI requests cannot synthesize the same chunk simultaneously; expired invocations can resume and reuse an already saved chunk.
 
+New data uses the versioned `voiceover/v2/` namespace in Supabase for voice indexes, reference audio, jobs, and generated chunks. The previous `voiceover/` paths remain read-through migration sources only; a failed legacy Blob read is never treated as an empty index, and old metadata is not overwritten when the legacy store is unavailable.
+
 JSON/text and WAV objects are gzip-compressed only when compression saves at least 5%; MP3 and other already-compressed audio formats are not recompressed. Every Supabase object has a sidecar manifest recording original MIME type, encoding, original/stored byte counts, and SHA-256. Reads automatically decompress and verify size/checksum before returning bytes. Existing Vercel Blob objects are copied on first read when the legacy store is still readable. New writes go to Supabase once its server credentials are configured. Completed MP3s are streamed from their ordered, checksum-verified chunks at download time instead of writing a second large concatenated object.
 
 ## Local checks
