@@ -1,3 +1,4 @@
+import { withNodeHandler } from '../lib/vercel-node.mjs';
 import {
   isAuthorized, isValidLoginToken, listVoices, createVoiceProfile, deleteVoiceProfile,
   createGeneration, processGeneration, getGeneration, listGenerations, retryGeneration,
@@ -6,7 +7,7 @@ import {
 
 export const config = { api: { bodyParser: false } };
 
-export default async function handler(request) {
+async function handler(request) {
   if (request.method === 'OPTIONS') {
     return new Response(null, { status: 204, headers: {
       'Access-Control-Allow-Origin': '*',
@@ -93,3 +94,5 @@ export default async function handler(request) {
     return errorResponse(error, 500);
   }
 }
+
+export default withNodeHandler(handler);

@@ -1,3 +1,6 @@
+export const config = { api: { bodyParser: false } };
+
+import { withNodeHandler } from '../lib/vercel-node.mjs';
 import {
   isAuthorized, listVoices, createVoiceProfile, createGeneration, processGeneration,
   getGeneration, testFishConnection,
@@ -112,7 +115,7 @@ async function callTool(name, args) {
   throw new Error(`Unknown tool: ${name}`);
 }
 
-export default async function handler(request) {
+async function handler(request) {
   const cors = {
     'Access-Control-Allow-Origin': '*',
     'Access-Control-Allow-Headers': 'Authorization, Content-Type, Accept, MCP-Protocol-Version',
@@ -151,3 +154,5 @@ export default async function handler(request) {
     return rpcError(id, -32603, String(error?.message || error), 500);
   }
 }
+
+export default withNodeHandler(handler);
