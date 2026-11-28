@@ -134,7 +134,7 @@
       form.set('audio', $('voice-audio').files[0]); form.set('consentConfirmed', $('voice-consent').checked ? 'true' : 'false');
       const result = await api('voices.create', {}, { form });
       setMessage('voice-message', `Voice profile “${result.voice.title}” created successfully.`);
-      event.currentTarget.reset(); $('file-label').textContent = 'Drop a reference audio file here';
+      $('voice-form').reset(); $('file-label').textContent = 'Drop a reference audio file here';
       await loadDashboard(); $('selected-voice').value = result.voice.id;
       notify('Voice profile ready.');
     } catch (error) { setMessage('voice-message', error.message, true); }
