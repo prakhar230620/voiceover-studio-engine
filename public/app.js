@@ -227,6 +227,32 @@
     catch (error) { notify(error.message); }
   }
   $('refresh-jobs').addEventListener('click', loadDashboard);
+  $('test-storage').addEventListener('click', async () => {
+    const button = $('test-storage');
+    button.disabled = true;
+    button.textContent = 'Testing storage…';
+    try {
+      const result = await api('system.storage');
+      if (!result.connected) {
+        const missing = Array.isArray(result.missing) ? result.missing.join(', ') : 'configuration incomplete';
+        notify(`Supabase storage is not configured: ${missing}`);
+        button.textContent = 'Storage needs setup';
+        return;
+      }
+      const checks = [
+        result.writeReadDelete ? 'private upload/read/delete' : null,
+        result.integrityVerified ? 'SHA-256 integrity' : null,
+        result.jobLockVerified ? 'database lease lock' : null,
+      ].filter(Boolean);
+      notify(`Supabase verified · ${checks.join(' · ')}`);
+      button.textContent = 'Storage verified';
+    } catch (error) {
+      notify(`Supabase storage test failed: ${error.message}`);
+      button.textContent = 'Retry storage test';
+    } finally {
+      button.disabled = false;
+    }
+  });
   $('test-connection').addEventListener('click', async () => {
     const pill = $('fish-status'); pill.querySelector('span').textContent = 'Testing…';
     try {
