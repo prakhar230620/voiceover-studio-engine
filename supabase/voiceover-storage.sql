@@ -91,7 +91,7 @@ begin
   where current_lock.lease_expires_at <= pg_catalog.now()
   returning true into acquired;
 
-  return pg_catalog.coalesce(acquired, false);
+  return coalesce(acquired, false);
 end;
 $$;
 
@@ -105,12 +105,12 @@ security definer
 set search_path = ''
 as $$
 declare
-  released boolean := false;
+  deleted_count integer := 0;
 begin
   delete from voiceover_private.generation_locks
   where job_id = p_job_id and lock_token = p_lock_token;
-  get diagnostics released = row_count;
-  return released;
+  get diagnostics deleted_count = row_count;
+  return deleted_count = 1;
 end;
 $$;
 
