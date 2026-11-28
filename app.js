@@ -126,6 +126,18 @@
     try { await api('voices.delete', { voiceId: id }); notify('Voice profile deleted.'); await loadDashboard(); }
     catch (error) { notify(error.message); }
   }
+  function withPreviewAccess(url) {
+    const target = new URL(url, location.origin);
+    // Vercel share links authorize the dashboard request; include the same
+    // short-lived token on same-origin API/audio requests behind Preview SSO.
+    // Never forward it to a different origin.
+    if (target.origin === location.origin) {
+      const shareToken = new URL(location.href).searchParams.get('_vercel_share');
+      if (shareToken) target.searchParams.set('_vercel_share', shareToken);
+    }
+    return target.toString();
+  }
+
   function renderJobs() {
     const target = $('jobs-list'); target.replaceChildren();
     if (!jobs.length) { target.innerHTML = '<div class="empty-state">No generations yet. Your audio jobs will appear here.</div>'; return; }
@@ -144,7 +156,7 @@
         play.type = 'button';
         play.textContent = 'Play';
         play.addEventListener('click', () => showJobAudio(job, true));
-        const link = document.createElement('a'); link.className = 'btn btn-quiet btn-small'; link.href = job.downloadUrl; link.textContent = 'Download'; link.target = '_blank'; link.rel = 'noopener';
+        const link = document.createElement('a'); link.className = 'btn btn-quiet btn-small'; link.href = withPreviewAccess(job.downloadUrl); link.textContent = 'Download'; link.target = '_blank'; link.rel = 'noopener';
         actions.append(play, link);
       } else if (job.status === 'failed') {
         const retry = document.createElement('button'); retry.className = 'btn btn-quiet btn-small'; retry.textContent = 'Retry'; retry.addEventListener('click', () => retryJob(job.id)); actions.append(retry);
@@ -218,11 +230,11 @@
 
   function showJobAudio(job, autoplay = false) {
     if (!job?.downloadUrl) return notify('Audio playback is not available for this job.');
-    const playbackUrl = new URL(job.downloadUrl, location.origin);
+    const playbackUrl = new URL(withPreviewAccess(job.downloadUrl));
     playbackUrl.searchParams.set('inline', '1');
     $('generation-result').classList.remove('hidden');
     $('result-meta').textContent = `${job.totalChunks || 0} sections · ${String(job.format || 'mp3').toUpperCase()} · ${new Date(job.updatedAt || job.createdAt).toLocaleTimeString()}`;
-    $('result-download').href = job.downloadUrl;
+    $('result-download').href = withPreviewAccess(job.downloadUrl);
     $('result-download').textContent = `Download ${String(job.format || 'mp3').toUpperCase()} ↓`;
     const player = $('result-audio');
     player.pause();
