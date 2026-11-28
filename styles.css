@@ -4,3 +4,69 @@
 @media(max-width:760px){.sidebar{width:66px;padding:18px 9px}.sidebar-brand{padding:0 3px 30px}.sidebar-brand>div:last-child,.nav-label,.nav-item:not(.logout-button){font-size:0}.sidebar-brand .brand-mark{width:43px;height:43px}.nav-item{justify-content:center;padding:12px 5px}.nav-icon{font-size:18px}.provider-card{padding:10px 5px;text-align:center}.provider-card strong,.provider-caption,.provider-state{display:none}.provider-top{justify-content:center;margin:0}.provider-orb{margin:0}.logout-button{font-size:0}.main-content{margin-left:66px;width:calc(100% - 66px);padding:0 15px 20px}.topbar{height:60px;margin-bottom:24px}.breadcrumbs{font-size:9px}.top-actions{gap:7px}.connection-pill{font-size:0;padding:9px}.connection-pill i{margin:0}.top-actions .btn{font-size:0;padding:8px}.avatar{width:27px;height:27px}.page-heading,.section-title-row{align-items:flex-start}.page-heading h1{font-size:26px}.page-heading>.btn{font-size:0;padding:10px}.stats-grid{gap:8px}.stat-card{padding:13px}.stat-value{font-size:22px}.stat-label{font-size:8px}.stat-foot{font-size:9px}.panel,.panel-large,.generator-panel{padding:17px}.field-grid,.three-col,.controls-grid{grid-template-columns:1fr;gap:12px}.panel-head{margin-bottom:17px}.form-actions,.generator-bottom{align-items:stretch;flex-direction:column}.form-actions .btn,.btn-generate{width:100%}.textarea-foot{flex-direction:column}.voice-grid,.integration-grid{grid-template-columns:1fr}.job-row{grid-template-columns:1fr auto;gap:8px}.job-voice,.job-progress{display:none}.job-actions{justify-content:flex-end}.section-title-row h2{font-size:20px}.engine-tag{font-size:7px}.login-card{padding:27px 22px}.login-card h1{font-size:43px}.footer{font-size:7px;gap:10px;flex-wrap:wrap}.agent-instructions-head{align-items:flex-start;gap:12px;flex-direction:column}}
 
 .voice-card-actions{display:flex;align-items:center;gap:9px}.voice-preview{margin-top:12px}.voice-preview audio,.result-audio{display:block;width:100%;height:40px;border-radius:9px}.result-panel{flex-wrap:wrap}.result-audio{flex:0 0 100%;margin-top:5px;background:#0b1426}
+
+
+/* Responsive overflow guard: integration cards must shrink inside their grid. */
+.app-shell,
+.main-content,
+.page-section,
+.integration-grid,
+.integration-card,
+.agent-instructions {
+  min-width: 0;
+  max-width: 100%;
+}
+.main-content {
+  flex: 1 1 auto;
+}
+.integration-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  width: 100%;
+  align-items: stretch;
+}
+.integration-card {
+  width: 100%;
+  overflow: hidden;
+}
+.integration-card > * {
+  min-width: 0;
+  max-width: 100%;
+}
+.copy-field {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+}
+.copy-field code {
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.agent-instructions pre {
+  max-width: 100%;
+  min-width: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.tool-chips {
+  min-width: 0;
+  max-width: 100%;
+}
+@media (max-width: 1200px) {
+  .integration-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 760px) {
+  .main-content {
+    min-width: 0;
+  }
+  .integration-card,
+  .agent-instructions {
+    padding: 16px;
+  }
+  .integration-card p {
+    min-height: 0;
+  }
+}
