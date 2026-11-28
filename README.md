@@ -71,7 +71,7 @@ For long scripts, an agent should call `generate_voiceover`, repeatedly call `pr
 
 ## Supabase Storage setup
 
-1. Create the dedicated Supabase project in the Mumbai (`ap-south-1`) region.
+1. Use the dedicated **Voiceover Studio** Supabase project in the Mumbai (`ap-south-1`) region.
 2. Run [`supabase/voiceover-storage.sql`](supabase/voiceover-storage.sql) in that project's SQL Editor. It creates/updates a private bucket and intentionally creates no public Storage policies.
 3. Add `SUPABASE_URL`, `SUPABASE_SECRET_KEY` (or `SUPABASE_SERVICE_ROLE_KEY`), and `SUPABASE_STORAGE_BUCKET=voiceover-private` to Vercel Production, Preview, and Development environments. Keep the secret key server-side only.
 4. Redeploy, then call the MCP tool `test_storage_connection` or REST action `system.storage`. A successful result reports private upload/read/delete, size/SHA-256 verification, and the Postgres generation-lock round trip. The SQL script also installs atomic lease-lock RPCs so concurrent Claude/UI requests cannot synthesize the same chunk simultaneously; expired invocations can resume and reuse an already saved chunk.
