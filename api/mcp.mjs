@@ -64,9 +64,9 @@ const tools = [
   },
 ];
 
-function response(id, result, status = 200) {
+function response(id, result, status = 200, protocolVersion = '2025-11-25') {
   return new Response(JSON.stringify({ jsonrpc: '2.0', id, result }), {
-    status, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'MCP-Protocol-Version': '2025-11-25' },
+    status, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'MCP-Protocol-Version': protocolVersion },
   });
 }
 function rpcError(id, code, message, status = 400) {
@@ -115,6 +115,10 @@ async function callTool(name, args) {
     const audio = Buffer.from(raw, 'base64');
     if (audio.length < 12000) throw new Error('Reference audio must be at least 12 KB.');
     if (audio.length > 3 * 1024 * 1024) throw new Error('Reference audio exceeds the 3 MB MCP upload limit.');
+    const allowedContentTypes = ['audio/wav', 'audio/mpeg', 'audio/mp4', 'audio/ogg', 'audio/opus', 'audio/flac', 'audio/webm'];
+    if (!allowedContentTypes.includes(args.content_type)) throw new Error('content_type is not supported.');
+    if (args.description !== undefined && (typeof args.description !== 'string' || args.description.length > 300)) throw new Error('description must be 300 characters or fewer.');
+    if (args.filename !== undefined && (typeof args.filename !== 'string' || args.filename.length > 120)) throw new Error('filename must be 120 characters or fewer.');
     const voice = await createVoiceProfile({
       title: args.title, description: args.description || '', audio,
       contentType: args.content_type, filename: args.filename || 'reference-audio', consentConfirmed: true,
@@ -135,13 +139,18 @@ async function callTool(name, args) {
     });
     return textResult({ job, next_step: `Call process_generation with job_id ${job.id} until status becomes completed, then call get_download_url.` });
   }
-  if (name === 'process_generation') return textResult({ job: await processGeneration(args.job_id) });
+  if (name === 'process_generation') {
+    if (typeof args.job_id !== 'string' || !args.job_id.trim()) throw new Error('job_id is required.');
+    return textResult({ job: await processGeneration(args.job_id) });
+  }
   if (name === 'get_generation_status') {
+    if (typeof args.job_id !== 'string' || !args.job_id.trim()) throw new Error('job_id is required.');
     const job = await getGeneration(args.job_id);
     if (!job) throw new Error('Generation not found.');
     return textResult({ job });
   }
   if (name === 'get_download_url') {
+    if (typeof args.job_id !== 'string' || !args.job_id.trim()) throw new Error('job_id is required.');
     const job = await getGeneration(args.job_id);
     if (!job) throw new Error('Generation not found.');
     if (job.status !== 'completed' || !job.downloadUrl) throw new Error('This generation is not complete yet.');
@@ -188,7 +197,7 @@ async function handler(request) {
         capabilities: { tools: {} },
         serverInfo: { name: 'voiceover-studio-engine', version: '1.0.0' },
         instructions: 'Use list_voices to select a saved voice, generate_voiceover to create a job, process_generation repeatedly until completed, then get_download_url to retrieve the final audio. Only clone voices with the speaker\'s permission.',
-      }));
+      }, 200, requestedVersion));
     }
     if (method === 'notifications/initialized') return finish(new Response(null, { status: 202 }));
     if (method === 'ping') return finish(response(id, {}));
