@@ -139,7 +139,13 @@
       const progress = document.createElement('div'); progress.className = 'job-progress'; progress.textContent = `${job.progress || 0}% · ${job.completedChunks || 0}/${job.totalChunks || 0}`;
       const actions = document.createElement('div'); actions.className = 'job-actions';
       if (job.status === 'completed' && job.downloadUrl) {
-        const link = document.createElement('a'); link.className = 'btn btn-quiet btn-small'; link.href = job.downloadUrl; link.textContent = 'Download'; link.target = '_blank'; link.rel = 'noopener'; actions.append(link);
+        const play = document.createElement('button');
+        play.className = 'btn btn-quiet btn-small';
+        play.type = 'button';
+        play.textContent = 'Play';
+        play.addEventListener('click', () => showJobAudio(job, true));
+        const link = document.createElement('a'); link.className = 'btn btn-quiet btn-small'; link.href = job.downloadUrl; link.textContent = 'Download'; link.target = '_blank'; link.rel = 'noopener';
+        actions.append(play, link);
       } else if (job.status === 'failed') {
         const retry = document.createElement('button'); retry.className = 'btn btn-quiet btn-small'; retry.textContent = 'Retry'; retry.addEventListener('click', () => retryJob(job.id)); actions.append(retry);
       } else if (job.status === 'queued' || job.status === 'processing') {
@@ -182,6 +188,24 @@
     $('progress-steps').textContent = `${job.completedChunks || 0} / ${job.totalChunks || 0} sections`;
     $('progress-status').textContent = job.status;
   }
+  function showJobAudio(job, autoplay = false) {
+    if (!job?.downloadUrl) return notify('Audio playback is not available for this job.');
+    const playbackUrl = new URL(job.downloadUrl, location.origin);
+    playbackUrl.searchParams.set('inline', '1');
+    $('generation-result').classList.remove('hidden');
+    $('result-meta').textContent = `${job.totalChunks || 0} sections · ${String(job.format || 'mp3').toUpperCase()} · ${new Date(job.updatedAt || job.createdAt).toLocaleTimeString()}`;
+    $('result-download').href = job.downloadUrl;
+    $('result-download').textContent = `Download ${String(job.format || 'mp3').toUpperCase()} ↓`;
+    const player = $('result-audio');
+    player.pause();
+    player.src = playbackUrl.toString();
+    player.load();
+    $('generation-result').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    if (autoplay) {
+      player.play().catch(() => notify('Audio is ready. Tap Play on the audio control to start playback.'));
+    }
+  }
+
   async function runGeneration(job) {
     updateProgress(job, 'Your script has been split into sections. Keep this tab open while it renders.');
     $('generate-button').disabled = true;
@@ -194,13 +218,7 @@
         updateProgress(current, current.status === 'completed' ? 'All audio sections assembled into one file.' : 'Rendering the next section…');
         await new Promise(resolve => setTimeout(resolve, 250));
       }
-      $('generation-result').classList.remove('hidden'); $('result-meta').textContent = `${current.totalChunks} sections · ${current.format.toUpperCase()} · ${new Date().toLocaleTimeString()}`;
-      $('result-download').href = current.downloadUrl; $('result-download').textContent = `Download ${current.format.toUpperCase()} ↓`;
-      const playbackUrl = new URL(current.downloadUrl, location.origin);
-      playbackUrl.searchParams.set('inline', '1');
-      $('result-audio').pause();
-      $('result-audio').src = playbackUrl.toString();
-      $('result-audio').load();
+      showJobAudio(current, false);
       notify('Your voiceover is ready.'); await loadDashboard();
     } catch (error) {
       $('progress-error').textContent = error.message;
