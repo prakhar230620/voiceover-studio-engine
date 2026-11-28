@@ -13,6 +13,7 @@
   },
   "scripts": {
     "check": "node --check api/v1.mjs && node --check api/mcp.mjs && node --check api/download.mjs && node --check lib/core.mjs && node --check lib/vercel-node.mjs && node --check app.js",
-    "test": "node --test"
+    "test": "node --test",
+    "build": "npm run check && npm test"
   }
 }
