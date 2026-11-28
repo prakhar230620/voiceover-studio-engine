@@ -188,6 +188,34 @@
     $('progress-steps').textContent = `${job.completedChunks || 0} / ${job.totalChunks || 0} sections`;
     $('progress-status').textContent = job.status;
   }
+  let playbackObjectUrl = null;
+
+  async function fallbackAudioPlayback(player) {
+    if (player.dataset.fallbackAttempted === 'true') return;
+    player.dataset.fallbackAttempted = 'true';
+    const sourceUrl = player.dataset.sourceUrl;
+    if (!sourceUrl) return;
+    try {
+      const response = await fetch(sourceUrl, { method: 'GET', cache: 'no-store', credentials: 'same-origin' });
+      if (!response.ok) throw new Error(`Audio server returned HTTP ${response.status}.`);
+      const audioBlob = await response.blob();
+      if (!audioBlob.size) throw new Error('The audio file is empty.');
+      if (playbackObjectUrl) URL.revokeObjectURL(playbackObjectUrl);
+      playbackObjectUrl = URL.createObjectURL(new Blob([audioBlob], { type: audioBlob.type || 'audio/mpeg' }));
+      player.src = playbackObjectUrl;
+      player.load();
+      notify('Using compatibility playback for this recording.');
+      if (player.dataset.autoplay === 'true') {
+        await player.play();
+      }
+    } catch (error) {
+      notify(`Audio playback failed: ${error.message || 'unsupported audio response'}`);
+    }
+  }
+
+  const resultAudioPlayer = $('result-audio');
+  resultAudioPlayer.addEventListener('error', () => fallbackAudioPlayback(resultAudioPlayer));
+
   function showJobAudio(job, autoplay = false) {
     if (!job?.downloadUrl) return notify('Audio playback is not available for this job.');
     const playbackUrl = new URL(job.downloadUrl, location.origin);
@@ -198,11 +226,17 @@
     $('result-download').textContent = `Download ${String(job.format || 'mp3').toUpperCase()} ↓`;
     const player = $('result-audio');
     player.pause();
+    player.dataset.sourceUrl = playbackUrl.toString();
+    player.dataset.fallbackAttempted = 'false';
+    player.dataset.autoplay = autoplay ? 'true' : 'false';
     player.src = playbackUrl.toString();
     player.load();
     $('generation-result').scrollIntoView({ behavior: 'smooth', block: 'center' });
     if (autoplay) {
-      player.play().catch(() => notify('Audio is ready. Tap Play on the audio control to start playback.'));
+      player.play().catch(() => {
+        // Native playback may reject before metadata is available. The media
+        // error handler will retry through a Blob URL if the stream is unsupported.
+      });
     }
   }
 
