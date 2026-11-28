@@ -196,7 +196,11 @@
       }
       $('generation-result').classList.remove('hidden'); $('result-meta').textContent = `${current.totalChunks} sections · ${current.format.toUpperCase()} · ${new Date().toLocaleTimeString()}`;
       $('result-download').href = current.downloadUrl; $('result-download').textContent = `Download ${current.format.toUpperCase()} ↓`;
-      $('result-audio').src = current.downloadUrl; $('result-audio').load();
+      const playbackUrl = new URL(current.downloadUrl, location.origin);
+      playbackUrl.searchParams.set('inline', '1');
+      $('result-audio').pause();
+      $('result-audio').src = playbackUrl.toString();
+      $('result-audio').load();
       notify('Your voiceover is ready.'); await loadDashboard();
     } catch (error) {
       $('progress-error').textContent = error.message;
