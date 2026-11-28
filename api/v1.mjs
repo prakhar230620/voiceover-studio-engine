@@ -2,7 +2,7 @@ import { withNodeHandler } from '../lib/vercel-node.mjs';
 import {
   isAuthorized, getLoginRole, isValidLoginToken, listVoices, createVoiceProfile, previewVoiceProfile, deleteVoiceProfile,
   createGeneration, processGeneration, getGeneration, listGenerations, retryGeneration,
-  testFishConnection, errorResponse, jsonResponse, audioLimit,
+  testFishConnection, testStorageConnection, errorResponse, jsonResponse, audioLimit,
 } from '../lib/core.mjs';
 
 export const config = { api: { bodyParser: false } };
@@ -47,6 +47,7 @@ async function handler(request) {
 
     if (action === 'system.health') return jsonResponse({ ok: true, app: 'Voiceover Studio Engine', version: '1.0.0' });
     if (action === 'system.test') return jsonResponse(await testFishConnection());
+    if (action === 'system.storage') return jsonResponse(await testStorageConnection());
     if (action === 'voices.list') return jsonResponse({ voices: await listVoices() });
     if (action === 'voices.preview') return jsonResponse(await previewVoiceProfile(String(payload.voiceId || '')));
 
