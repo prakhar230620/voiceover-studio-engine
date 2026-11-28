@@ -3,7 +3,7 @@ export const config = { api: { bodyParser: false } };
 import { withNodeHandler } from '../lib/vercel-node.mjs';
 import {
   isAuthorized, listVoices, createVoiceProfile, createGeneration, processGeneration,
-  getGeneration, testFishConnection,
+  getGeneration, testFishConnection, testStorageConnection,
 } from '../lib/core.mjs';
 
 const tools = [
@@ -60,6 +60,11 @@ const tools = [
   {
     name: 'test_fish_connection',
     description: 'Test the server-side Fish Audio connector and read the connected account API credit status.',
+    inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+  },
+  {
+    name: 'test_storage_connection',
+    description: 'Verify the private Supabase Storage configuration with an upload, compressed/identity readback, SHA-256 integrity check, and cleanup. Does not expose storage credentials or object contents.',
     inputSchema: { type: 'object', properties: {}, additionalProperties: false },
   },
 ];
@@ -157,6 +162,7 @@ async function callTool(name, args) {
     return textResult({ download_url: job.downloadUrl, expires_in_seconds: 900 });
   }
   if (name === 'test_fish_connection') return textResult(await testFishConnection());
+  if (name === 'test_storage_connection') return textResult(await testStorageConnection());
   throw new Error(`Unknown tool: ${name}`);
 }
 
