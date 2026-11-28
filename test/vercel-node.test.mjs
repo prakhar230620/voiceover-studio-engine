@@ -43,7 +43,8 @@ test('Vercel Node adapter consumes POST bodies and completes the response', asyn
   }), res);
 
   assert.equal(res.statusCode, 200);
-  assert.match(Buffer.concat(chunks).toString('utf8'), /"method":"initialize"/);
+  const payload = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+  assert.equal(payload.body, '{"jsonrpc":"2.0","method":"initialize"}');
   assert.equal(headers['content-type'], 'application/json');
   assert.equal(res.writableEnded, true);
 });
