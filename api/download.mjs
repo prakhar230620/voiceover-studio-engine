@@ -10,7 +10,7 @@ async function handler(request) {
     const file = await verifyDownload(url.searchParams.get('id'), url.searchParams.get('expires'), url.searchParams.get('sig'));
     if (!file) return new Response('Download link is invalid or expired.', { status: 403, headers: { 'Cache-Control': 'no-store' } });
     const ext = file.format || 'mp3';
-    return new Response(file.buffer, { status: 200, headers: {
+    return new Response(file.stream, { status: 200, headers: {
       'Content-Type': file.contentType,
       'Content-Disposition': `attachment; filename="voiceover-${url.searchParams.get('id')}.${ext}"`,
       'Content-Length': file.size ? String(file.size) : undefined,
