@@ -1,6 +1,6 @@
 import { withNodeHandler } from '../lib/vercel-node.mjs';
 import {
-  isAuthorized, isValidLoginToken, listVoices, createVoiceProfile, previewVoiceProfile, deleteVoiceProfile,
+  isAuthorized, getLoginRole, isValidLoginToken, listVoices, createVoiceProfile, previewVoiceProfile, deleteVoiceProfile,
   createGeneration, processGeneration, getGeneration, listGenerations, retryGeneration,
   testFishConnection, errorResponse, jsonResponse, audioLimit,
 } from '../lib/core.mjs';
@@ -40,7 +40,7 @@ async function handler(request) {
     if (action === 'auth.check') {
       const token = String(payload.token || form?.get('token') || '');
       if (!isValidLoginToken(token)) return jsonResponse({ ok: false, error: 'Invalid access token.' }, 401);
-      return jsonResponse({ ok: true, role: token.startsWith('vsi_') ? 'agent' : 'owner' });
+      return jsonResponse({ ok: true, role: getLoginRole(token) });
     }
 
     if (!isAuthorized(request)) return jsonResponse({ error: 'Unauthorized. Enter your Voiceover Studio access token.' }, 401);
