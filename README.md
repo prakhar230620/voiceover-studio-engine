@@ -8,21 +8,21 @@ A private, Fish Audio-powered voiceover service with a browser studio, an authen
 - Require the operator to confirm that the speaker owns the voice or has authorized cloning.
 - Generate English, Hindi, or auto-detected script narration with a saved voice profile.
 - Split long scripts into durable, resumable generation jobs and process one synthesis section per request.
-- Store source recordings, metadata, generated sections, and final audio in private Vercel Blob storage.
+- Store source recordings, metadata, generated sections, and final audio in a private Supabase Storage bucket. Existing Vercel Blob objects are read as a migration fallback and copied into Supabase on first read when both providers are configured.
 - Issue short-lived signed download URLs for completed MP3 files.
 - Provide an authenticated browser dashboard, REST endpoint (`/api/v1`), and MCP Streamable HTTP endpoint (`/api/mcp`).
 
 ## Providers and deployment
 
-- Runtime: Vercel Node.js Functions, pinned to Node 22 for compatibility.
+- Runtime: Vercel Node.js Functions on Node.js 22.x LTS.
 - Region: `bom1`.
 - Speech: Fish Audio (`s2.1-pro-free` by default for evaluation; production paid model is not enabled in this V1 deployment).
 - Provider authentication: Vercel Connect connector `fish-audio/lime-park`. The Fish Audio key is never sent to the browser or to an agent.
-- Storage: private Vercel Blob store.
+- Storage: private Supabase Storage bucket (`voiceover-private`); Vercel Blob is retained for legacy read/migration fallback only.
 
 ## Required environment variables
 
-Vercel Connect and private Blob create their own platform credentials. Configure these app variables in all required Vercel environments:
+Configure these app variables in all required Vercel environments. Supabase credentials are server-only and must not use a `NEXT_PUBLIC_` prefix:
 
 - `VOICEOVER_STUDIO_ADMIN_TOKEN`: browser-owner token.
 - `VOICEOVER_STUDIO_AGENT_TOKEN`: separate token for MCP / agent use.
@@ -30,6 +30,9 @@ Vercel Connect and private Blob create their own platform credentials. Configure
 - `FISH_CONNECTOR_REF`: the Vercel Connect Fish Audio connector ID configured on the Vercel project.
 - `FISH_AUDIO_MODEL`: `s2.1-pro-free` for evaluation. The current server forces this model for preview and generation so browser or agent parameters cannot accidentally select a paid model.
 - `VOICEOVER_MAX_UPLOAD_BYTES`: `4194304` (4 MiB; Vercel Function request-size constraint).
+- `SUPABASE_URL`: URL of the dedicated `Voiceover Studio` project in the `Loryxi` Supabase organization (`fnnoefcdfkyumbmubfwx`).
+- `SUPABASE_SECRET_KEY`: Supabase server secret key (preferred), or `SUPABASE_SERVICE_ROLE_KEY` for legacy service-role keys. Never expose this value to browser code or Claude configuration.
+- `SUPABASE_STORAGE_BUCKET`: `voiceover-private` (optional; this is the default).
 
 Do not put a Fish Audio API key in `.env`, source files, browser code, or AI agent configuration. The server obtains the provider token at runtime using `@vercel/connect`.
 
@@ -62,9 +65,20 @@ Use the dedicated `VOICEOVER_STUDIO_AGENT_TOKEN` from Vercel. Do not use the adm
 
 Endpoint: `/api/mcp` (Streamable HTTP / JSON-RPC).
 
-Tools: `list_voices`, `create_voice_profile`, `generate_voiceover`, `process_generation`, `get_generation_status`, `get_download_url`, and `test_fish_connection`.
+Tools: `list_voices`, `create_voice_profile`, `generate_voiceover`, `process_generation`, `get_generation_status`, `get_download_url`, `test_fish_connection`, and `test_storage_connection`. The storage check performs a private upload/readback/delete round trip and verifies SHA-256 integrity.
 
 For long scripts, an agent should call `generate_voiceover`, repeatedly call `process_generation`, inspect status, then call `get_download_url` when finished.
+
+## Supabase Storage setup
+
+1. Use the dedicated **Voiceover Studio** Supabase project in the Mumbai (`ap-south-1`) region.
+2. Run [`supabase/voiceover-storage.sql`](supabase/voiceover-storage.sql) in that project's SQL Editor. It creates/updates a private bucket and intentionally creates no public Storage policies.
+3. Add `SUPABASE_URL`, `SUPABASE_SECRET_KEY` (or `SUPABASE_SERVICE_ROLE_KEY`), and `SUPABASE_STORAGE_BUCKET=voiceover-private` to Vercel Production, Preview, and Development environments. Keep the secret key server-side only.
+4. Redeploy, then call the MCP tool `test_storage_connection` or REST action `system.storage`. A successful result reports private upload/read/delete, size/SHA-256 verification, and the Postgres generation-lock round trip. The SQL script also installs atomic lease-lock RPCs so concurrent Claude/UI requests cannot synthesize the same chunk simultaneously; expired invocations can resume and reuse an already saved chunk.
+
+New data uses the versioned `voiceover/v2/` namespace in Supabase for voice indexes, reference audio, jobs, and generated chunks. The previous `voiceover/` paths remain read-through migration sources only; a failed legacy Blob read is never treated as an empty index, and old metadata is not overwritten when the legacy store is unavailable.
+
+JSON/text and WAV objects are gzip-compressed only when compression saves at least 5%; MP3 and other already-compressed audio formats are not recompressed. Every Supabase object has a sidecar manifest recording original MIME type, encoding, original/stored byte counts, and SHA-256. Reads automatically decompress and verify size/checksum before returning bytes. Existing Vercel Blob objects are copied on first read when the legacy store is still readable. New writes go to Supabase once its server credentials are configured. Completed MP3s are streamed from their ordered, checksum-verified chunks at download time instead of writing a second large concatenated object.
 
 ## Local checks
 
@@ -78,7 +92,7 @@ node --check app.js
 
 ## V1 limitations
 
-- The V1 export format is MP3. Audio chunks are assembled without transcoding; WAV/Opus concatenation is intentionally not exposed as a selectable output.
+- The V1 export format is MP3 only. Audio chunks are assembled without transcoding; WAV/Opus concatenation is rejected rather than generating an invalid file.
 - Each reference upload is limited to 4 MiB to stay below the Vercel Function request body limit.
 - The browser keeps an active tab open while processing the job. An MCP client can process the same job in separate tool calls and resume later.
 - Authentication tokens are single-account credentials for this first release; multi-user accounts, per-user storage isolation, quotas, and billing are future work.

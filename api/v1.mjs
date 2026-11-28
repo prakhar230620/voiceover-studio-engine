@@ -1,13 +1,13 @@
 import { withNodeHandler } from '../lib/vercel-node.mjs';
 import {
-  isAuthorized, isValidLoginToken, listVoices, createVoiceProfile, previewVoiceProfile, deleteVoiceProfile,
+  isAuthorized, getRequestRole, getLoginRole, isValidLoginToken, listVoices, createVoiceProfile, previewVoiceProfile, deleteVoiceProfile,
   createGeneration, processGeneration, getGeneration, listGenerations, retryGeneration,
-  testFishConnection, errorResponse, jsonResponse, audioLimit,
+  testFishConnection, testStorageConnection, errorResponse, jsonResponse, audioLimit,
 } from '../lib/core.mjs';
 
 export const config = { api: { bodyParser: false } };
 
-async function handler(request) {
+async function innerHandler(request) {
   if (request.method === 'OPTIONS') {
     return new Response(null, { status: 204, headers: {
       'Access-Control-Allow-Origin': '*',
@@ -26,11 +26,22 @@ async function handler(request) {
     const contentType = request.headers.get('content-type') || '';
 
     if (request.method !== 'GET') {
-      if (contentType.includes('multipart/form-data')) {
-        form = await request.formData();
-        action = String(form.get('action') || action);
-      } else if (contentType.includes('application/json')) {
-        payload = await request.json();
+      if (contentType.toLowerCase().includes('multipart/form-data')) {
+        try {
+          form = await request.formData();
+          action = String(form.get('action') || action);
+        } catch {
+          return jsonResponse({ error: 'Malformed multipart form body.' }, 400);
+        }
+      } else if (contentType.toLowerCase().includes('application/json')) {
+        try {
+          payload = await request.json();
+        } catch {
+          return jsonResponse({ error: 'Malformed JSON body.' }, 400);
+        }
+        if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
+          return jsonResponse({ error: 'JSON body must be an object.' }, 400);
+        }
         action = String(payload.action || action);
       } else if (request.method === 'POST') {
         return jsonResponse({ error: 'Use application/json or multipart/form-data.' }, 415);
@@ -40,13 +51,14 @@ async function handler(request) {
     if (action === 'auth.check') {
       const token = String(payload.token || form?.get('token') || '');
       if (!isValidLoginToken(token)) return jsonResponse({ ok: false, error: 'Invalid access token.' }, 401);
-      return jsonResponse({ ok: true, role: token.startsWith('vsi_') ? 'agent' : 'owner' });
+      return jsonResponse({ ok: true, role: getLoginRole(token) });
     }
 
     if (!isAuthorized(request)) return jsonResponse({ error: 'Unauthorized. Enter your Voiceover Studio access token.' }, 401);
 
     if (action === 'system.health') return jsonResponse({ ok: true, app: 'Voiceover Studio Engine', version: '1.0.0' });
     if (action === 'system.test') return jsonResponse(await testFishConnection());
+    if (action === 'system.storage') return jsonResponse(await testStorageConnection());
     if (action === 'voices.list') return jsonResponse({ voices: await listVoices() });
     if (action === 'voices.preview') return jsonResponse(await previewVoiceProfile(String(payload.voiceId || '')));
 
@@ -66,6 +78,7 @@ async function handler(request) {
     }
 
     if (action === 'voices.delete') {
+      if (getRequestRole(request) !== 'owner') return jsonResponse({ error: 'Only the owner token can delete voice profiles.' }, 403);
       return jsonResponse(await deleteVoiceProfile(String(payload.voiceId || form?.get('voiceId') || '')));
     }
 
@@ -94,6 +107,28 @@ async function handler(request) {
   } catch (error) {
     return errorResponse(error, 500);
   }
+}
+
+
+async function handler(request) {
+  const origin = request.headers.get('origin');
+  const requestOrigin = new URL(request.url).origin;
+  const configured = (process.env.VOICEOVER_API_ALLOWED_ORIGINS || '')
+    .split(',').map(value => value.trim()).filter(Boolean);
+  if (origin && origin !== requestOrigin && !configured.includes(origin)) {
+    return jsonResponse({ error: 'Origin is not allowed.' }, 403);
+  }
+
+  const response = await innerHandler(request);
+  const headers = new Headers(response.headers);
+  headers.delete('Access-Control-Allow-Origin');
+  if (origin) {
+    headers.set('Access-Control-Allow-Origin', origin);
+    headers.set('Access-Control-Allow-Headers', 'Authorization, Content-Type');
+    headers.set('Access-Control-Allow-Methods', 'GET, POST, DELETE, OPTIONS');
+    headers.append('Vary', 'Origin');
+  }
+  return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
 }
 
 export default withNodeHandler(handler);

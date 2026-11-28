@@ -126,6 +126,18 @@
     try { await api('voices.delete', { voiceId: id }); notify('Voice profile deleted.'); await loadDashboard(); }
     catch (error) { notify(error.message); }
   }
+  function withPreviewAccess(url) {
+    const target = new URL(url, location.origin);
+    // Vercel share links authorize the dashboard request; include the same
+    // short-lived token on same-origin API/audio requests behind Preview SSO.
+    // Never forward it to a different origin.
+    if (target.origin === location.origin) {
+      const shareToken = new URL(location.href).searchParams.get('_vercel_share');
+      if (shareToken) target.searchParams.set('_vercel_share', shareToken);
+    }
+    return target.toString();
+  }
+
   function renderJobs() {
     const target = $('jobs-list'); target.replaceChildren();
     if (!jobs.length) { target.innerHTML = '<div class="empty-state">No generations yet. Your audio jobs will appear here.</div>'; return; }
@@ -139,7 +151,13 @@
       const progress = document.createElement('div'); progress.className = 'job-progress'; progress.textContent = `${job.progress || 0}% · ${job.completedChunks || 0}/${job.totalChunks || 0}`;
       const actions = document.createElement('div'); actions.className = 'job-actions';
       if (job.status === 'completed' && job.downloadUrl) {
-        const link = document.createElement('a'); link.className = 'btn btn-quiet btn-small'; link.href = job.downloadUrl; link.textContent = 'Download'; link.target = '_blank'; link.rel = 'noopener'; actions.append(link);
+        const play = document.createElement('button');
+        play.className = 'btn btn-quiet btn-small';
+        play.type = 'button';
+        play.textContent = 'Play';
+        play.addEventListener('click', () => showJobAudio(job, true));
+        const link = document.createElement('a'); link.className = 'btn btn-quiet btn-small'; link.href = withPreviewAccess(job.downloadUrl); link.textContent = 'Download'; link.target = '_blank'; link.rel = 'noopener';
+        actions.append(play, link);
       } else if (job.status === 'failed') {
         const retry = document.createElement('button'); retry.className = 'btn btn-quiet btn-small'; retry.textContent = 'Retry'; retry.addEventListener('click', () => retryJob(job.id)); actions.append(retry);
       } else if (job.status === 'queued' || job.status === 'processing') {
@@ -182,6 +200,58 @@
     $('progress-steps').textContent = `${job.completedChunks || 0} / ${job.totalChunks || 0} sections`;
     $('progress-status').textContent = job.status;
   }
+  let playbackObjectUrl = null;
+
+  async function fallbackAudioPlayback(player) {
+    if (player.dataset.fallbackAttempted === 'true') return;
+    player.dataset.fallbackAttempted = 'true';
+    const sourceUrl = player.dataset.sourceUrl;
+    if (!sourceUrl) return;
+    try {
+      const response = await fetch(sourceUrl, { method: 'GET', cache: 'no-store', credentials: 'same-origin' });
+      if (!response.ok) throw new Error(`Audio server returned HTTP ${response.status}.`);
+      const audioBlob = await response.blob();
+      if (!audioBlob.size) throw new Error('The audio file is empty.');
+      if (playbackObjectUrl) URL.revokeObjectURL(playbackObjectUrl);
+      playbackObjectUrl = URL.createObjectURL(new Blob([audioBlob], { type: audioBlob.type || 'audio/mpeg' }));
+      player.src = playbackObjectUrl;
+      player.load();
+      notify('Using compatibility playback for this recording.');
+      if (player.dataset.autoplay === 'true') {
+        await player.play();
+      }
+    } catch (error) {
+      notify(`Audio playback failed: ${error.message || 'unsupported audio response'}`);
+    }
+  }
+
+  const resultAudioPlayer = $('result-audio');
+  resultAudioPlayer.addEventListener('error', () => fallbackAudioPlayback(resultAudioPlayer));
+
+  function showJobAudio(job, autoplay = false) {
+    if (!job?.downloadUrl) return notify('Audio playback is not available for this job.');
+    const playbackUrl = new URL(withPreviewAccess(job.downloadUrl));
+    playbackUrl.searchParams.set('inline', '1');
+    $('generation-result').classList.remove('hidden');
+    $('result-meta').textContent = `${job.totalChunks || 0} sections · ${String(job.format || 'mp3').toUpperCase()} · ${new Date(job.updatedAt || job.createdAt).toLocaleTimeString()}`;
+    $('result-download').href = withPreviewAccess(job.downloadUrl);
+    $('result-download').textContent = `Download ${String(job.format || 'mp3').toUpperCase()} ↓`;
+    const player = $('result-audio');
+    player.pause();
+    player.dataset.sourceUrl = playbackUrl.toString();
+    player.dataset.fallbackAttempted = 'false';
+    player.dataset.autoplay = autoplay ? 'true' : 'false';
+    player.src = playbackUrl.toString();
+    player.load();
+    $('generation-result').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    if (autoplay) {
+      player.play().catch(() => {
+        // Native playback may reject before metadata is available. The media
+        // error handler will retry through a Blob URL if the stream is unsupported.
+      });
+    }
+  }
+
   async function runGeneration(job) {
     updateProgress(job, 'Your script has been split into sections. Keep this tab open while it renders.');
     $('generate-button').disabled = true;
@@ -194,9 +264,7 @@
         updateProgress(current, current.status === 'completed' ? 'All audio sections assembled into one file.' : 'Rendering the next section…');
         await new Promise(resolve => setTimeout(resolve, 250));
       }
-      $('generation-result').classList.remove('hidden'); $('result-meta').textContent = `${current.totalChunks} sections · ${current.format.toUpperCase()} · ${new Date().toLocaleTimeString()}`;
-      $('result-download').href = current.downloadUrl; $('result-download').textContent = `Download ${current.format.toUpperCase()} ↓`;
-      $('result-audio').src = current.downloadUrl; $('result-audio').load();
+      showJobAudio(current, false);
       notify('Your voiceover is ready.'); await loadDashboard();
     } catch (error) {
       $('progress-error').textContent = error.message;
@@ -227,6 +295,32 @@
     catch (error) { notify(error.message); }
   }
   $('refresh-jobs').addEventListener('click', loadDashboard);
+  $('test-storage').addEventListener('click', async () => {
+    const button = $('test-storage');
+    button.disabled = true;
+    button.textContent = 'Testing storage…';
+    try {
+      const result = await api('system.storage');
+      if (!result.connected) {
+        const missing = Array.isArray(result.missing) ? result.missing.join(', ') : 'configuration incomplete';
+        notify(`Supabase storage is not configured: ${missing}`);
+        button.textContent = 'Storage needs setup';
+        return;
+      }
+      const checks = [
+        result.writeReadDelete ? 'private upload/read/delete' : null,
+        result.integrityVerified ? 'SHA-256 integrity' : null,
+        result.jobLockVerified ? 'database lease lock' : null,
+      ].filter(Boolean);
+      notify(`Supabase verified · ${checks.join(' · ')}`);
+      button.textContent = 'Storage verified';
+    } catch (error) {
+      notify(`Supabase storage test failed: ${error.message}`);
+      button.textContent = 'Retry storage test';
+    } finally {
+      button.disabled = false;
+    }
+  });
   $('test-connection').addEventListener('click', async () => {
     const pill = $('fish-status'); pill.querySelector('span').textContent = 'Testing…';
     try {
