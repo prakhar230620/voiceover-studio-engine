@@ -168,7 +168,13 @@ async function callTool(name, args) {
 
 async function handler(request) {
   const origin = request.headers.get('origin');
-  const finish = (res) => withOrigin(res, origin);
+  let responseProtocolVersion = '2025-11-25';
+  const finish = (res) => {
+    const wrapped = withOrigin(res, origin);
+    const headers = new Headers(wrapped.headers);
+    headers.set('MCP-Protocol-Version', responseProtocolVersion);
+    return new Response(wrapped.body, { status: wrapped.status, statusText: wrapped.statusText, headers });
+  };
   if (origin && !isAllowedOrigin(origin)) return finish(rpcError(null, -32000, 'Origin is not allowed.', 403));
   if (request.method === 'OPTIONS') {
     if (!origin) return new Response(null, { status: 204 });
@@ -192,12 +198,15 @@ async function handler(request) {
   }
   const id = body?.id ?? null;
   const method = body?.method;
+  responseProtocolVersion = method === 'initialize'
+    ? (body.params?.protocolVersion || '2025-11-25')
+    : (request.headers.get('MCP-Protocol-Version') || '2025-11-25');
+  if (!['2025-03-26', '2025-06-18', '2025-11-25'].includes(responseProtocolVersion)) {
+    return finish(rpcError(id, -32602, `Unsupported MCP protocol version: ${String(responseProtocolVersion)}`));
+  }
   try {
     if (method === 'initialize') {
-      const requestedVersion = body.params?.protocolVersion || '2025-11-25';
-      if (!['2025-03-26', '2025-06-18', '2025-11-25'].includes(requestedVersion)) {
-        return finish(rpcError(id, -32602, `Unsupported MCP protocol version: ${String(requestedVersion)}`));
-      }
+      const requestedVersion = responseProtocolVersion;
       return finish(response(id, {
         protocolVersion: requestedVersion,
         capabilities: { tools: {} },
