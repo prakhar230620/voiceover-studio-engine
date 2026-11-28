@@ -70,3 +70,25 @@
     min-height: 0;
   }
 }
+
+
+.legacy-data-notice {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin: 0 0 14px;
+  padding: 13px 15px;
+  border: 1px solid #6b5833;
+  border-radius: 12px;
+  background: #2a2114;
+  color: #f1d29a;
+  font-size: 11px;
+  line-height: 1.55;
+}
+.legacy-data-notice strong {
+  color: #ffe1a8;
+  font-size: 11px;
+}
+.legacy-data-notice span {
+  color: #c9b58e;
+}
