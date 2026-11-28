@@ -1,13 +1,13 @@
 import { withNodeHandler } from '../lib/vercel-node.mjs';
 import {
-  isAuthorized, getLoginRole, isValidLoginToken, listVoices, createVoiceProfile, previewVoiceProfile, deleteVoiceProfile,
+  isAuthorized, getRequestRole, getLoginRole, isValidLoginToken, listVoices, createVoiceProfile, previewVoiceProfile, deleteVoiceProfile,
   createGeneration, processGeneration, getGeneration, listGenerations, retryGeneration,
   testFishConnection, testStorageConnection, errorResponse, jsonResponse, audioLimit,
 } from '../lib/core.mjs';
 
 export const config = { api: { bodyParser: false } };
 
-async function handler(request) {
+async function innerHandler(request) {
   if (request.method === 'OPTIONS') {
     return new Response(null, { status: 204, headers: {
       'Access-Control-Allow-Origin': '*',
@@ -67,6 +67,7 @@ async function handler(request) {
     }
 
     if (action === 'voices.delete') {
+      if (getRequestRole(request) !== 'owner') return jsonResponse({ error: 'Only the owner token can delete voice profiles.' }, 403);
       return jsonResponse(await deleteVoiceProfile(String(payload.voiceId || form?.get('voiceId') || '')));
     }
 
@@ -95,6 +96,28 @@ async function handler(request) {
   } catch (error) {
     return errorResponse(error, 500);
   }
+}
+
+
+async function handler(request) {
+  const origin = request.headers.get('origin');
+  const requestOrigin = new URL(request.url).origin;
+  const configured = (process.env.VOICEOVER_API_ALLOWED_ORIGINS || '')
+    .split(',').map(value => value.trim()).filter(Boolean);
+  if (origin && origin !== requestOrigin && !configured.includes(origin)) {
+    return jsonResponse({ error: 'Origin is not allowed.' }, 403);
+  }
+
+  const response = await innerHandler(request);
+  const headers = new Headers(response.headers);
+  headers.delete('Access-Control-Allow-Origin');
+  if (origin) {
+    headers.set('Access-Control-Allow-Origin', origin);
+    headers.set('Access-Control-Allow-Headers', 'Authorization, Content-Type');
+    headers.set('Access-Control-Allow-Methods', 'GET, POST, DELETE, OPTIONS');
+    headers.append('Vary', 'Origin');
+  }
+  return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
 }
 
 export default withNodeHandler(handler);
