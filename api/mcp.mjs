@@ -38,7 +38,7 @@ const tools = [
         format: { type: 'string', enum: ['mp3', 'wav', 'opus'] },
         speed: { type: 'number', minimum: 0.5, maximum: 2 },
         volume: { type: 'number', minimum: -12, maximum: 12 },
-        model: { type: 'string', enum: ['s2.1-pro', 's2.1-pro-free', 'drama-3'] },
+        model: { type: 'string', enum: ['s2.1-pro-free'], description: 'Free evaluation model. The server enforces this model in V1.' },
       }, additionalProperties: false,
     },
   },

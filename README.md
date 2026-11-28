@@ -16,7 +16,7 @@ A private, Fish Audio-powered voiceover service with a browser studio, an authen
 
 - Runtime: Vercel Node.js Functions, pinned to Node 22 for compatibility.
 - Region: `bom1`.
-- Speech: Fish Audio (`s2.1-pro` by default).
+- Speech: Fish Audio (`s2.1-pro-free` by default for evaluation; production paid model is not enabled in this V1 deployment).
 - Provider authentication: Vercel Connect connector `fish-audio/lime-park`. The Fish Audio key is never sent to the browser or to an agent.
 - Storage: private Vercel Blob store.
 
@@ -27,8 +27,8 @@ Vercel Connect and private Blob create their own platform credentials. Configure
 - `VOICEOVER_STUDIO_ADMIN_TOKEN`: browser-owner token.
 - `VOICEOVER_STUDIO_AGENT_TOKEN`: separate token for MCP / agent use.
 - `VOICEOVER_DOWNLOAD_SECRET`: HMAC signing secret for temporary download links.
-- `FISH_CONNECTOR_REF`: `fish-audio/lime-park`.
-- `FISH_AUDIO_MODEL`: `s2.1-pro` (or `s2.1-pro-free` for evaluation).
+- `FISH_CONNECTOR_REF`: the Vercel Connect Fish Audio connector ID configured on the Vercel project.
+- `FISH_AUDIO_MODEL`: `s2.1-pro-free` for evaluation. The current server forces this model for preview and generation so browser or agent parameters cannot accidentally select a paid model.
 - `VOICEOVER_MAX_UPLOAD_BYTES`: `4194304` (4 MiB; Vercel Function request-size constraint).
 
 Do not put a Fish Audio API key in `.env`, source files, browser code, or AI agent configuration. The server obtains the provider token at runtime using `@vercel/connect`.
@@ -47,6 +47,16 @@ Send JSON requests to `POST /api/v1` with an `action` field. Supported actions i
 - `jobs.create`, `jobs.process`, `jobs.get`, `jobs.list`, `jobs.retry` — create and resume voiceover jobs.
 
 The job API deliberately returns a job ID and processes one section per `jobs.process` call. Keep calling until `status` is `completed`, then use `downloadUrl` from the returned job. This avoids relying on a single long-running HTTP function for a complete long-form script.
+
+## Claude remote MCP setup
+
+Endpoint: `https://voiceover-studio-engine-lilac.vercel.app/api/mcp` (Streamable HTTP / JSON-RPC over HTTPS).
+
+In Claude, open **Customize → Connectors → Add → Add custom connector**, choose **Web**, set the URL above, then add a fixed request header:
+
+`Authorization: Bearer YOUR_VOICEOVER_STUDIO_AGENT_TOKEN`
+
+Use the dedicated `VOICEOVER_STUDIO_AGENT_TOKEN` from Vercel. Do not use the admin token in external agents. After adding the connector, connect it and enable it in the conversation. The server is reachable on public HTTPS port 443 and accepts MCP Streamable HTTP POST requests.
 
 ## MCP
 
