@@ -87,10 +87,38 @@
       top.append(icon, state);
       const title = document.createElement('h3'); title.textContent = voice.title;
       const description = document.createElement('p'); description.textContent = voice.description || 'Private Fish Audio voice profile';
+
+      const previewWrap = document.createElement('div'); previewWrap.className = 'voice-preview hidden';
+      const player = document.createElement('audio'); player.controls = true; player.preload = 'none';
+      player.setAttribute('aria-label', `Audio preview of ${voice.title}`);
+      previewWrap.append(player);
+
       const meta = document.createElement('div'); meta.className = 'voice-meta';
       const date = document.createElement('span'); date.textContent = `Created ${new Date(voice.createdAt).toLocaleDateString()}`;
-      const remove = document.createElement('button'); remove.className = 'delete-voice'; remove.textContent = 'Delete'; remove.addEventListener('click', () => removeVoice(voice.id, voice.title));
-      meta.append(date, remove); card.append(top, title, description, meta); target.append(card);
+      const actions = document.createElement('div'); actions.className = 'voice-card-actions';
+      const preview = document.createElement('button'); preview.className = 'btn btn-quiet btn-small'; preview.textContent = 'Preview voice';
+      preview.addEventListener('click', async () => {
+        preview.disabled = true; preview.textContent = 'Generating…';
+        try {
+          const result = await api('voices.preview', { voiceId: voice.id });
+          const binary = atob(result.audioBase64 || '');
+          const bytes = new Uint8Array(binary.length);
+          for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+          if (player.dataset.objectUrl) URL.revokeObjectURL(player.dataset.objectUrl);
+          const objectUrl = URL.createObjectURL(new Blob([bytes], { type: result.contentType || 'audio/mpeg' }));
+          player.dataset.objectUrl = objectUrl; player.src = objectUrl;
+          previewWrap.classList.remove('hidden'); player.load();
+          notify('Voice preview is ready. Tap play in the audio player.');
+        } catch (error) {
+          notify(error.message || 'Unable to generate this voice preview.');
+        } finally {
+          preview.disabled = false; preview.textContent = 'Preview voice';
+        }
+      });
+      const remove = document.createElement('button'); remove.className = 'delete-voice'; remove.textContent = 'Delete';
+      remove.addEventListener('click', () => removeVoice(voice.id, voice.title));
+      actions.append(preview, remove); meta.append(date, actions);
+      card.append(top, title, description, previewWrap, meta); target.append(card);
     });
   }
   async function removeVoice(id, title) {
@@ -168,6 +196,7 @@
       }
       $('generation-result').classList.remove('hidden'); $('result-meta').textContent = `${current.totalChunks} sections · ${current.format.toUpperCase()} · ${new Date().toLocaleTimeString()}`;
       $('result-download').href = current.downloadUrl; $('result-download').textContent = `Download ${current.format.toUpperCase()} ↓`;
+      $('result-audio').src = current.downloadUrl; $('result-audio').load();
       notify('Your voiceover is ready.'); await loadDashboard();
     } catch (error) {
       $('progress-error').textContent = error.message;
