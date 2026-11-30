@@ -10,6 +10,7 @@ A private, Fish Audio-powered voiceover service with a browser studio, an authen
 - Split long scripts into durable, resumable generation jobs and process one synthesis section per request.
 - Store source recordings, metadata, generated sections, and final audio in a private Supabase Storage bucket. Existing Vercel Blob objects are read as a migration fallback and copied into Supabase on first read when both providers are configured.
 - Issue short-lived signed download URLs for completed MP3 files.
+- Import directly downloadable public HTTPS video files into private Supabase Storage through the MCP agent, then return a short-lived signed media link/resource so Claude does not need the user to download and re-upload the file.
 - Provide an authenticated browser dashboard, REST endpoint (`/api/v1`), and MCP Streamable HTTP endpoint (`/api/mcp`).
 
 ## Providers and deployment
@@ -65,7 +66,13 @@ Use the dedicated `VOICEOVER_STUDIO_AGENT_TOKEN` from Vercel. Do not use the adm
 
 Endpoint: `/api/mcp` (Streamable HTTP / JSON-RPC).
 
-Tools: `list_voices`, `create_voice_profile`, `generate_voiceover`, `process_generation`, `get_generation_status`, `get_download_url`, `test_fish_connection`, and `test_storage_connection`. The storage check performs a private upload/readback/delete round trip and verifies SHA-256 integrity.
+Tools: `list_voices`, `create_voice_profile`, `generate_voiceover`, `process_generation`, `get_generation_status`, `get_download_url`, `download_video_from_url`, `get_video_download_url`, `test_fish_connection`, and `test_storage_connection`. The storage check performs a private upload/readback/delete round trip and verifies SHA-256 integrity.
+
+### Importing a video for Claude
+
+Call `download_video_from_url` with a direct public HTTPS URL whose response is an MP4, WebM, MOV, or Matroska video file. The server validates the source host, follows only a small number of safe HTTPS redirects, blocks private/reserved network addresses, limits files to 45 MiB, downloads the file server-side, validates its video signature, and stores it in the existing private `voiceover-private` Supabase bucket. The MCP result includes a `resource_link` and a signed download URL that expires after 15 minutes. Call `get_video_download_url` with the returned `video_id` to refresh the URL.
+
+This is a direct-file importer, not a YouTube/social-platform extractor. HTML watch pages, login-only URLs, cookies, DRM-protected streams, and paywalled content are not supported. The source must be directly downloadable without authentication. Files larger than 45 MiB are rejected in this V1 implementation.
 
 For long scripts, an agent should call `generate_voiceover`, repeatedly call `process_generation`, inspect status, then call `get_download_url` when finished.
 
@@ -92,7 +99,7 @@ node --check app.js
 
 ## V1 limitations
 
-- The V1 export format is MP3 only. Audio chunks are assembled without transcoding; WAV/Opus concatenation is rejected rather than generating an invalid file.
+- The voiceover V1 export format is MP3 only. The separate video importer accepts MP4, WebM, MOV, and Matroska direct files up to 45 MiB. Audio chunks are assembled without transcoding; WAV/Opus concatenation is rejected rather than generating an invalid file.
 - Each reference upload is limited to 4 MiB to stay below the Vercel Function request body limit.
 - The browser keeps an active tab open while processing the job. An MCP client can process the same job in separate tool calls and resume later.
 - Authentication tokens are single-account credentials for this first release; multi-user accounts, per-user storage isolation, quotas, and billing are future work.
