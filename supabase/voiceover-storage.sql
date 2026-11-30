@@ -26,7 +26,11 @@ values (
     'audio/ogg',
     'audio/opus',
     'audio/flac',
-    'audio/webm'
+    'audio/webm',
+    'video/mp4',
+    'video/webm',
+    'video/quicktime',
+    'video/x-matroska'
   ]::text[]
 )
 on conflict (id) do update

@@ -5,6 +5,20 @@ import {
   isAuthorized, listVoices, createVoiceProfile, createGeneration, processGeneration,
   getGeneration, testFishConnection, testStorageConnection,
 } from '../lib/core.mjs';
+import { downloadVideoFromUrl, getVideoDownloadUrl } from '../lib/video.mjs';
+
+function videoResourceResult(video) {
+  const details = {
+    ...video,
+    instruction: 'The video is stored privately. Use the signed download_url directly; it expires after 15 minutes. No manual upload by the user is needed.',
+  };
+  return {
+    content: [
+      { type: 'text', text: JSON.stringify(details, null, 2) },
+      { type: 'resource_link', uri: video.download_url, name: video.filename, mimeType: video.content_type, size: video.size_bytes },
+    ],
+  };
+}
 
 const tools = [
   {
@@ -56,6 +70,26 @@ const tools = [
     name: 'get_download_url',
     description: 'Return a short-lived, signed download URL for a completed voiceover. The link expires after 15 minutes.',
     inputSchema: { type: 'object', required: ['job_id'], properties: { job_id: { type: 'string' } }, additionalProperties: false },
+  },
+  {
+    name: 'download_video_from_url',
+    description: 'Download a directly accessible public HTTPS video file into this account\'s private Supabase storage and return a short-lived download link/resource for Claude. Supports direct MP4, WebM, MOV, or Matroska file URLs up to 45 MiB. The source must be directly downloadable without login, cookies, DRM, or a watch-page extractor. Does not bypass paywalls, DRM, or platform restrictions. Claude should call this tool when the user provides a direct media URL; the user does not need to download and re-upload the file.',
+    inputSchema: {
+      type: 'object', required: ['url'],
+      properties: {
+        url: { type: 'string', minLength: 12, maxLength: 4096, description: 'Direct HTTPS URL whose response body is a video file, not an HTML watch page.' },
+        filename: { type: 'string', maxLength: 120, description: 'Optional output filename. The correct video extension is added automatically.' },
+      }, additionalProperties: false,
+    },
+  },
+  {
+    name: 'get_video_download_url',
+    description: 'Refresh the 15-minute signed download URL for a previously imported video using its video_id.',
+    inputSchema: {
+      type: 'object', required: ['video_id'],
+      properties: { video_id: { type: 'string', minLength: 36, maxLength: 36 } },
+      additionalProperties: false,
+    },
   },
   {
     name: 'test_fish_connection',
@@ -161,6 +195,17 @@ async function callTool(name, args) {
     if (job.status !== 'completed' || !job.downloadUrl) throw new Error('This generation is not complete yet.');
     return textResult({ download_url: job.downloadUrl, expires_in_seconds: 900 });
   }
+  if (name === 'download_video_from_url') {
+    if (typeof args.url !== 'string' || !args.url.trim()) throw new Error('url is required.');
+    if (args.filename !== undefined && (typeof args.filename !== 'string' || args.filename.length > 120)) throw new Error('filename must be 120 characters or fewer.');
+    const video = await downloadVideoFromUrl({ url: args.url, filename: args.filename });
+    return videoResourceResult(video);
+  }
+  if (name === 'get_video_download_url') {
+    if (typeof args.video_id !== 'string' || !args.video_id.trim()) throw new Error('video_id is required.');
+    const video = await getVideoDownloadUrl(args.video_id);
+    return videoResourceResult(video);
+  }
   if (name === 'test_fish_connection') return textResult(await testFishConnection());
   if (name === 'test_storage_connection') return textResult(await testStorageConnection());
   throw new Error(`Unknown tool: ${name}`);
@@ -220,7 +265,7 @@ async function handler(request) {
         protocolVersion: requestedVersion,
         capabilities: { tools: {} },
         serverInfo: { name: 'voiceover-studio-engine', version: '1.0.0' },
-        instructions: 'Use list_voices to select a saved voice, generate_voiceover to create a job, process_generation repeatedly until completed, then get_download_url to retrieve the final audio. Only clone voices with the speaker\'s permission.',
+        instructions: 'For voiceovers: list_voices, generate_voiceover, process_generation until completed, then get_download_url. For video files: when the user provides a direct public HTTPS video-file URL, call download_video_from_url; it stores the file privately and returns a short-lived signed URL/resource_link, so the user does not need to download and re-upload it. Use get_video_download_url to refresh an expired link. Supported direct files are MP4, WebM, MOV, or Matroska up to 45 MiB. Do not attempt login-only, DRM-protected, paywalled, or watch-page extraction. Only clone voices with the speaker\'s permission.',
       }, 200, requestedVersion));
     }
     if (method === 'notifications/initialized') return finish(new Response(null, { status: 202 }));
