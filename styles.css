@@ -92,3 +92,5 @@
 .legacy-data-notice span {
   color: #c9b58e;
 }
+
+.delete-job{color:#ff9aaa;border-color:#67404f;background:#281b2a}.delete-job:hover{border-color:#a75b72;background:#351e2c}
