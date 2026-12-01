@@ -1,7 +1,7 @@
 import { withNodeHandler } from '../lib/vercel-node.mjs';
 import {
   isAuthorized, getRequestRole, getLoginRole, isValidLoginToken, listVoices, createVoiceProfile, previewVoiceProfile, deleteVoiceProfile,
-  createGeneration, processGeneration, getGeneration, listGenerations, retryGeneration,
+  createGeneration, processGeneration, getGeneration, listGenerations, retryGeneration, deleteGeneration,
   testFishConnection, testStorageConnection, errorResponse, jsonResponse, audioLimit,
 } from '../lib/core.mjs';
 
@@ -102,6 +102,10 @@ async function innerHandler(request) {
 
     if (action === 'jobs.list') return jsonResponse({ jobs: await listGenerations(30) });
     if (action === 'jobs.retry') return jsonResponse({ job: await retryGeneration(String(payload.jobId || '')) });
+    if (action === 'jobs.delete') {
+      if (getRequestRole(request) !== 'owner') return jsonResponse({ error: 'Only the owner token can delete generated audio.' }, 403);
+      return jsonResponse(await deleteGeneration(String(payload.jobId || '')));
+    }
 
     return jsonResponse({ error: 'Unknown action.' }, 404);
   } catch (error) {
