@@ -9,7 +9,8 @@ A private, Fish Audio-powered voiceover service with a browser studio, an authen
 - Generate English, Hindi, or auto-detected script narration with a saved voice profile.
 - Split long scripts into durable, resumable generation jobs and process one synthesis section per request.
 - Store source recordings, metadata, generated sections, and final audio in a private Supabase Storage bucket. Existing Vercel Blob objects are read as a migration fallback and copied into Supabase on first read when both providers are configured.
-- Issue short-lived signed download URLs for completed MP3 files.
+- Issue short-lived signed download URLs for completed MP3 files and return them to MCP clients as downloadable audio resource links.
+- Delete generated jobs from the owner dashboard, including their stored MP3 chunks and generation metadata.
 - Import directly downloadable public HTTPS video files into private Supabase Storage through the MCP agent, then return a short-lived signed media link/resource so Claude does not need the user to download and re-upload the file.
 - Provide an authenticated browser dashboard, REST endpoint (`/api/v1`), and MCP Streamable HTTP endpoint (`/api/mcp`).
 
@@ -48,9 +49,9 @@ Send JSON requests to `POST /api/v1` with an `action` field. Supported actions i
 - `auth.check` — validate a supplied token (token is in the JSON body only for this exchange).
 - `system.health`, `system.test` — service and Fish Audio connection checks.
 - `voices.list`, `voices.create`, `voices.delete` — private voice profile management. `voices.create` uses multipart form data with `audio`, `title`, `description`, and `consentConfirmed=true`.
-- `jobs.create`, `jobs.process`, `jobs.get`, `jobs.list`, `jobs.retry` — create and resume voiceover jobs.
+- `jobs.create`, `jobs.process`, `jobs.get`, `jobs.list`, `jobs.retry`, `jobs.delete` — create, resume, inspect, list, retry, and owner-delete voiceover jobs. Deletion removes stored audio chunks and job metadata.
 
-The job API deliberately returns a job ID and processes one section per `jobs.process` call. Keep calling until `status` is `completed`, then use `downloadUrl` from the returned job. This avoids relying on a single long-running HTTP function for a complete long-form script.
+The job API deliberately returns a job ID and processes one section per `jobs.process` call. Keep calling until `status` is `completed`, then use `downloadUrl` from the returned job. This avoids relying on a single long-running HTTP function for a complete long-form script. The MCP `get_download_url` tool returns both the signed URL and a `resource_link` with MIME type `audio/mpeg`, filename, and file size so compatible agents can retrieve the MP3 directly.
 
 ## Claude remote MCP setup
 
