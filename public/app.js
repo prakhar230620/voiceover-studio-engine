@@ -163,8 +163,27 @@
       } else if (job.status === 'queued' || job.status === 'processing') {
         const resume = document.createElement('button'); resume.className = 'btn btn-quiet btn-small'; resume.textContent = 'Resume'; resume.addEventListener('click', () => resumeJob(job.id)); actions.append(resume);
       }
+      const remove = document.createElement('button'); remove.className = 'btn btn-quiet btn-small delete-job';
+      remove.type = 'button'; remove.textContent = 'Delete'; remove.title = 'Permanently delete this generated audio and its history';
+      remove.addEventListener('click', () => removeJob(job.id, job.voiceTitle || 'this voiceover', remove));
+      actions.append(remove);
       row.append(main, voice, status, actions); target.append(row);
     });
+  }
+  async function removeJob(id, title, button) {
+    if (!confirm(`Permanently delete the generated audio for ${title}? The saved MP3 and its generation history will be removed.`)) return;
+    if (button) button.disabled = true;
+    try {
+      await api('jobs.delete', { jobId: id });
+      if (activeJob?.id === id) {
+        const player = $('result-audio'); player.pause(); player.removeAttribute('src'); player.load();
+        if (playbackObjectUrl) { URL.revokeObjectURL(playbackObjectUrl); playbackObjectUrl = null; }
+        $('generation-result').classList.add('hidden'); activeJob = null;
+      }
+      notify('Generated audio and its stored data were deleted.'); await loadDashboard();
+    } catch (error) {
+      notify(error.message || 'Unable to delete this generated audio.'); if (button) button.disabled = false;
+    }
   }
   $('voice-audio').addEventListener('change', () => { const file = $('voice-audio').files[0]; $('file-label').textContent = file ? `${file.name} · ${(file.size / 1024 / 1024).toFixed(2)} MB` : 'Drop a reference audio file here'; });
   const zone = document.querySelector('.upload-zone');
