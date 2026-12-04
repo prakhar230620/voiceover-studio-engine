@@ -65,8 +65,8 @@
     const configResponse = await fetch('/api/oauth-config', {cache:'no-store'});
     const config = await configResponse.json();
     if (!configResponse.ok) throw new Error(config.error || 'Supabase Auth configuration is incomplete.');
-    if (!Array.isArray(config.allowedEmails) || config.allowedEmails.length === 0) {
-      throw new Error('Owner allowlist is not configured. Set VOICEOVER_MCP_ALLOWED_EMAILS in Vercel first.');
+    if (!config.ownerAllowlistConfigured) {
+      throw new Error('Owner allowlist is not configured. Add VOICEOVER_MCP_ALLOWED_EMAILS in Vercel Preview first.');
     }
     supabase = createClient(config.supabaseUrl, config.publishableKey, {
       auth: {persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}
@@ -78,10 +78,6 @@
       showLogin();
       $('send').addEventListener('click', async () => {
         const email = $('email').value.trim().toLowerCase();
-        if (!config.allowedEmails.includes(email)) {
-          status('This email is not authorized for this Voiceover Studio account.','error');
-          return;
-        }
         $('send').disabled = true;
         try {
           const {error:otpError} = await supabase.auth.signInWithOtp({
@@ -100,10 +96,9 @@
     }
 
     const email = String(user.email || '').toLowerCase();
-    if (!config.allowedEmails.includes(email)) {
-      await supabase.auth.signOut();
-      throw new Error('This Supabase account is not on the Voiceover Studio owner allowlist.');
-    }
+    // The MCP API performs the authoritative owner allowlist check from the signed JWT.
+    // Do not disclose the configured owner email address in this public consent page.
+    if (!email) throw new Error('The authenticated Supabase user has no email address.');
 
     const {data,error:detailsError} = await supabase.auth.oauth.getAuthorizationDetails(authorizationId);
     if (detailsError) throw detailsError;
