@@ -159,7 +159,7 @@ const tools = [
   },
   {
     name: 'prepare_video_media_pack',
-    description: 'ONE-CALL VIDEO EDITING HANDOFF: Given 1–12 media choices, import the real Pixabay/Freesound binary files into private storage, assemble them into a ZIP, and return a downloadable application/zip resource_link. The ZIP contains media/ files, manifest.json and ATTRIBUTION.txt. This is the preferred final step after search_stock_media: the AI selects the best search result IDs, calls this tool once, then its connected MCP client downloads/extracts the ZIP into its editing workspace. ZIP files up to 48 MiB total; each individual import is limited to 45 MiB. Freesound items are the available preview files, not original uploads.',
+    description: 'ONE-CALL VIDEO EDITING HANDOFF: Given 1–12 media choices, import the real Pixabay/Freesound binary files into private storage, assemble them into a ZIP, and return direct short-lived binary resource_links for every file plus the ZIP. When InVideo MCP is connected, use each editor_handoff.media_url with InVideo add_media to import the actual image/video/audio directly into the target project media bin—no user download/upload is needed. The ZIP contains media/ files, manifest.json and ATTRIBUTION.txt. This is the preferred final step after search_stock_media: the AI selects the best search result IDs, calls this tool once, then its connected MCP client downloads/extracts the ZIP into its editing workspace. ZIP files up to 48 MiB total; each individual import is limited to 45 MiB. Freesound items are the available preview files, not original uploads.',
     inputSchema: {
       type: 'object', required: ['items'],
       properties: {
