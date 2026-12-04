@@ -4,7 +4,7 @@ import {
   createGeneration, processGeneration, getGeneration, listGenerations, retryGeneration, deleteGeneration,
   testFishConnection, testStorageConnection, errorResponse, jsonResponse, audioLimit,
 } from '../lib/core.mjs';
-import { searchStockMedia, importStockAsset, listStockAssets, getStockAssetDownloadUrl, deleteStockAsset, startFreesoundOAuth, exchangeFreesoundOAuthCode, getFreesoundOAuthStatus } from '../lib/stock-media.mjs';
+import { searchStockMedia, importStockAsset, importStockAssetsBatch, createStockMediaBundle, listStockAssets, getStockAssetDownloadUrl, deleteStockAsset, startFreesoundOAuth, exchangeFreesoundOAuthCode, getFreesoundOAuthStatus } from '../lib/stock-media.mjs';
 
 export const config = { api: { bodyParser: false } };
 
@@ -66,6 +66,9 @@ async function innerHandler(request) {
 
     if (action === 'stock.search') return jsonResponse(await searchStockMedia(payload));
     if (action === 'stock.import') return jsonResponse(await importStockAsset(payload), 201);
+    if (action === 'stock.import.batch') return jsonResponse(await importStockAssetsBatch(payload), 201);
+    if (action === 'stock.bundle.create') return jsonResponse(await createStockMediaBundle(payload), 201);
+
     if (action === 'stock.assets.list') return jsonResponse({ assets: await listStockAssets(payload) });
     if (action === 'stock.assets.download') return jsonResponse(await getStockAssetDownloadUrl(String(payload.assetId || '')));
     if (action === 'stock.assets.delete') {
