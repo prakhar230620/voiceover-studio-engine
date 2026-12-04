@@ -17,6 +17,7 @@ values (
   array[
     'application/json',
     'application/gzip',
+    'application/zip',
     'image/jpeg',
     'image/png',
     'image/webp',
