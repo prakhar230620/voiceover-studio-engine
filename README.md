@@ -60,8 +60,8 @@ Supabase Dashboard setup:
 1. Open Authentication → OAuth Server and enable the OAuth 2.1 server.
 2. Enable Dynamic Client Registration so ChatGPT can register its OAuth client.
 3. Set the Authorization Path to `/oauth/consent`.
-4. Under Authentication → URL Configuration, set the Site URL to the deployed Voiceover Studio origin and include that origin in allowed redirect URLs.
-5. In Authentication → Users, create/invite the owner user using the same email configured in `VOICEOVER_MCP_ALLOWED_EMAILS`. The consent page then sends that owner a magic sign-in link.
+4. Under Authentication → URL Configuration, set the Site URL to the deployed Voiceover Studio origin and include `https://YOUR-VOICEOVER-STUDIO-DOMAIN/**` in allowed redirect URLs so the email magic link can return to `/oauth/consent?authorization_id=...`.
+5. In Vercel Preview for branch `feat/chatgpt-mcp-oauth`, set `VOICEOVER_MCP_ALLOWED_EMAILS` to the owner's email address. The consent page can create the first Supabase Auth user and sends that address a magic sign-in link; enable Email sign-in in Supabase Auth.
 6. In Authentication → JWT Signing Keys, use an asymmetric ES256 or RS256 signing key for user access tokens.
 7. Check `https://YOUR-VOICEOVER-STUDIO-DOMAIN/.well-known/oauth-protected-resource`. Its `authorization_servers` value should be the project's `https://<project-ref>.supabase.co/auth/v1` issuer.
 8. Add the MCP URL `https://YOUR-VOICEOVER-STUDIO-DOMAIN/api/mcp` in ChatGPT and choose OAuth. ChatGPT discovers the Supabase authorization server and opens `/oauth/consent` for owner sign-in and approval.
