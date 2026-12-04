@@ -4,7 +4,7 @@ import {
   createGeneration, processGeneration, getGeneration, listGenerations, retryGeneration, deleteGeneration,
   testFishConnection, testStorageConnection, errorResponse, jsonResponse, audioLimit,
 } from '../lib/core.mjs';
-import { searchStockMedia, importStockAsset, listStockAssets, getStockAssetDownloadUrl, deleteStockAsset } from '../lib/stock-media.mjs';
+import { searchStockMedia, importStockAsset, listStockAssets, getStockAssetDownloadUrl, deleteStockAsset, startFreesoundOAuth, exchangeFreesoundOAuthCode, getFreesoundOAuthStatus } from '../lib/stock-media.mjs';
 
 export const config = { api: { bodyParser: false } };
 
@@ -56,6 +56,13 @@ async function innerHandler(request) {
     }
 
     if (!isAuthorized(request)) return jsonResponse({ error: 'Unauthorized. Enter your Voiceover Studio access token.' }, 401);
+
+    if (action === 'freesound.oauth.status') return jsonResponse(await getFreesoundOAuthStatus());
+    if (action === 'freesound.oauth.start') return jsonResponse(await startFreesoundOAuth());
+    if (action === 'freesound.oauth.exchange') return jsonResponse(await exchangeFreesoundOAuthCode({
+      state: String(payload.state || ''),
+      code: String(payload.code || ''),
+    }));
 
     if (action === 'stock.search') return jsonResponse(await searchStockMedia(payload));
     if (action === 'stock.import') return jsonResponse(await importStockAsset(payload), 201);
