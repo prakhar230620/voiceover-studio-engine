@@ -159,7 +159,7 @@ const tools = [
   },
   {
     name: 'prepare_video_media_pack',
-    description: 'ONE-CALL VIDEO EDITING HANDOFF: Given 1–12 media choices, import the real Pixabay/Freesound binary files into private storage, assemble them into a ZIP, and return direct short-lived binary resource_links for every file plus the ZIP. When InVideo MCP is connected, use each editor_handoff.media_url with InVideo add_media to import the actual image/video/audio directly into the target project media bin—no user download/upload is needed. The ZIP contains media/ files, manifest.json and ATTRIBUTION.txt. This is the preferred final step after search_stock_media: the AI selects the best search result IDs, calls this tool once, then its connected MCP client downloads/extracts the ZIP into its editing workspace. ZIP files up to 48 MiB total; each individual import is limited to 45 MiB. Freesound items are the available preview files, not original uploads.',
+    description: 'ONE-CALL VIDEO EDITING HANDOFF: Given 1–12 media choices, import the real Pixabay/Freesound binary files into private storage and return direct short-lived binary resource_links plus editor_handoff URLs for every file. When InVideo MCP is connected, use each editor_handoff.media_url with InVideo add_media to import the actual image/video/audio directly into the target project media bin—no user download/upload is needed. ZIP creation is optional via include_zip=true, because direct per-file handoff works even when the combined assets exceed the ZIP size cap. The ZIP contains media/ files, manifest.json and ATTRIBUTION.txt. This is the preferred final step after search_stock_media: the AI selects the best search result IDs, calls this tool once, then its connected MCP client downloads/extracts the ZIP into its editing workspace. ZIP files up to 48 MiB total; each individual import is limited to 45 MiB. Freesound items are the available preview files, not original uploads.',
     inputSchema: {
       type: 'object', required: ['items'],
       properties: {
@@ -173,7 +173,8 @@ const tools = [
               asset_id: { type: 'string', minLength: 1, maxLength: 80 }
             }, additionalProperties: false
           }
-        }
+        },
+        include_zip: { type: 'boolean', description: 'Also create a ZIP archive with media/, manifest.json and ATTRIBUTION.txt. Optional; default false. ZIP is capped at 48 MiB. Direct editor_handoff and per-file resource links work without it.'
       }, additionalProperties: false
     }
   },
@@ -391,37 +392,49 @@ async function callTool(name, args) {
     const imported = await importStockAssetsBatch(args);
     const successful = imported.assets.filter(item => item.imported && item.id);
     if (!successful.length) return textResult({ ...imported, error: 'No selected stock assets could be imported, so no media pack was created.' }, true);
-    const bundle = await createStockMediaBundle({ asset_ids: successful.map(item => item.id) });
+    const bundle = args.include_zip === true
+      ? await createStockMediaBundle({ asset_ids: successful.map(item => item.id) })
+      : null;
+    const editorHandoff = successful.map(asset => ({
+      asset_id: asset.id,
+      provider: asset.provider,
+      media_type: asset.media_type,
+      media_url: asset.download_url,
+      file_name: asset.filename,
+      mime_type: asset.content_type,
+      license: asset.license,
+      creator: asset.creator,
+      attribution: asset.attribution,
+      expires_in_seconds: asset.expires_in_seconds || 900,
+    }));
     return { content: [
       { type: 'text', text: JSON.stringify({
-        ...bundle,
         imported_count: imported.imported_count,
         failed_count: imported.failed_count,
         failures: imported.assets.filter(item => !item.imported),
-        editor_handoff: successful.map(asset => ({
-          asset_id: asset.id,
-          provider: asset.provider,
-          media_type: asset.media_type,
-          media_url: asset.download_url,
-          file_name: asset.filename,
-          mime_type: asset.content_type,
-          license: asset.license,
-          creator: asset.creator,
-          attribution: asset.attribution,
-          expires_in_seconds: asset.expires_in_seconds || 900,
-        })),
-        workspace_instructions: 'Preferred InVideo workflow: for each editor_handoff item, call InVideo add_media with url=<the target InVideo project/page/timeline URL>, media_url=<item.media_url>, file_name=<item.file_name>, and mime_type=<item.mime_type>. InVideo will fetch the actual binary directly into its project media bin. Do this before the signed URL expires (15 minutes). If the connected editor cannot import URLs, download the attached ZIP resource, extract it, and use media/. Read ATTRIBUTION.txt and manifest.json before publishing. The URLs are direct private-storage signed file URLs, not preview pages.',
+        editor_handoff: editorHandoff,
+        zip_included: Boolean(bundle),
+        ...(bundle ? { bundle } : {}),
+        workspace_instructions: 'Preferred InVideo workflow: for each editor_handoff item, call InVideo add_media with url=<the target InVideo project/page/timeline URL>, media_url=<item.media_url>, file_name=<item.file_name>, and mime_type=<item.mime_type>. InVideo fetches each actual binary directly into its project media bin. Do this before signed URLs expire (15 minutes). For another editor, use the per-file resource links. To additionally get a single offline archive, call again with include_zip=true (ZIP capped at 48 MiB). Source URLs are direct private-storage signed binary links, not preview pages. Keep creator/license attribution with the project.',
       }, null, 2) },
       ...successful.map(asset => ({
         type: 'resource_link',
         uri: asset.download_url,
         name: asset.filename,
-        title: 'Import into video editor: ' + asset.filename,
+        title: 'Editor-ready media: ' + asset.filename,
         description: asset.attribution + ' | License: ' + asset.license,
         mimeType: asset.content_type,
         size: asset.size_bytes,
       })),
-      { type: 'resource_link', uri: bundle.download_url, name: bundle.filename, title: 'Download complete video media pack', description: 'ZIP containing actual selected image/video/audio files, manifest.json, and ATTRIBUTION.txt.', mimeType: 'application/zip', size: bundle.size_bytes },
+      ...(bundle ? [{
+        type: 'resource_link',
+        uri: bundle.download_url,
+        name: bundle.filename,
+        title: 'Download complete video media pack',
+        description: 'ZIP containing actual selected image/video/audio files, manifest.json, and ATTRIBUTION.txt.',
+        mimeType: 'application/zip',
+        size: bundle.size_bytes,
+      }] : []),
     ] };
   }
   if (name === 'list_stock_assets') return textResult({ assets: await listStockAssets(args) });
