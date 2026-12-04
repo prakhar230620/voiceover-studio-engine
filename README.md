@@ -186,3 +186,19 @@ Voiceover Studio can transfer selected stock media directly into the connected u
 Canva's connector is available for ChatGPT and Claude. The connector must be connected separately in each assistant. The transfer tool uses Canva's one-time upload URL, so no Canva API key or OAuth secret is added to Voiceover Studio's Vercel environment.
 
 Security/limits: transfer accepts 1–12 items per call; each Voiceover Studio stock item is capped at 45 MiB and SHA-256 is verified before transfer. The upload URL host must be exactly \`www.canva.com\`, HTTPS, and publicly resolved. Canva upload URLs are single-use and short-lived; request a fresh URL after any failed/expired attempt.
+
+
+## Cuttingfloor bridge in the existing MCP connector
+
+The existing `/api/mcp` endpoint can expose the complete current Cuttingfloor hosted tool catalog alongside Voiceover Studio's voiceover, stock-media and storage tools. Claude keeps using the same Voiceover Studio connector; no second Claude connector or extra server is required.
+
+The bridge reads Cuttingfloor's public `/v1/tools` catalog and `/openapi.json` schemas, then proxies selected tool calls from the Vercel server to `https://api.cuttingfloor.ai/v1/<tool>`. Cuttingfloor tool names are prefixed with `cuttingfloor__` inside this MCP server to avoid collisions. Long-running operations return their normal Cuttingfloor job IDs; the agent should poll the exposed `job.get` tool until the operation finishes.
+
+### Server-only configuration
+
+- `CUTTINGFLOOR_API_KEY`: required for the bridge. Create a personal `cf_…` key in [Cuttingfloor account settings](https://cuttingfloor.ai/account), then add it as a server-only Vercel environment variable. Never put it in Claude's connector header, prompts, browser code or GitHub.
+- `CUTTINGFLOOR_SYNC_API_KEY`: optional. Used only for Cuttingfloor tools that request the Sync provider key (for example, lip-sync). It is forwarded as `X-Cuttingfloor-Key-Sync` and remains server-side.
+
+After configuring the Preview environment and deploying, Claude continues to authenticate to Voiceover Studio with the existing `VOICEOVER_STUDIO_AGENT_TOKEN`. Use the existing Voiceover Studio MCP URL and refresh/reconnect its tools; do not add the Cuttingfloor URL as a second Claude connector.
+
+The `cuttingfloor_status` tool reports whether the bridge is configured and verifies account access via the read-only credits endpoint. It does not spend credits. Cuttingfloor's export watermark/credit rules remain in effect; the bridge does not remove or bypass them.
