@@ -129,14 +129,10 @@
               <div><strong>Connect Freesound account</strong><p id="freesound-oauth-status" class="muted tiny">Not connected. Use Freesound OAuth2 for a persistent connection.</p></div>
               <span id="freesound-oauth-badge" class="mcp-badge">NOT CONNECTED</span>
             </div>
-            <p class="muted tiny">1. Tap Connect and authorize Voiceover Studio on Freesound. 2. Copy the code shown on Freesound’s permission page. 3. Paste it below. Tokens are encrypted in private storage and refreshed automatically.</p>
+            <p class="muted tiny">Tap Connect and authorize Voiceover Studio on Freesound. Freesound will return directly to this app and complete the connection automatically. Tokens are encrypted in private storage and refreshed automatically.</p>
             <div class="freesound-oauth-actions">
               <button id="freesound-connect-button" class="btn btn-primary btn-small" type="button">Connect Freesound ↗</button>
               <a id="freesound-authorize-link" class="btn btn-quiet btn-small hidden" href="#" target="_blank" rel="noopener noreferrer">Open authorization page ↗</a>
-            </div>
-            <div class="freesound-code-row">
-              <input id="freesound-authorization-code" type="text" autocomplete="off" placeholder="Paste Freesound authorization code" maxlength="500">
-              <button id="freesound-exchange-button" class="btn btn-quiet btn-small" type="button">Complete connection</button>
             </div>
             <div id="freesound-oauth-message" class="inline-message" aria-live="polite"></div>
           </div>
