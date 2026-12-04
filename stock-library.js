@@ -198,7 +198,7 @@
         media.append(video);
       } else if (asset.media_type === 'audio' && asset.preview_url) {
         const audio = node('audio', 'stock-library-preview-audio');
-        audio.controls = true; audio.preload = 'none'; audio.src = asset.preview_url;
+        audio.controls = true; audio.preload = 'metadata'; audio.src = asset.preview_url;
         audio.setAttribute('aria-label', 'Preview ' + (asset.title || asset.filename));
         media.append(audio);
       }
