@@ -153,3 +153,20 @@ Only create profiles from your own voice or recordings for which the speaker has
 ### Freesound OAuth2 connection
 
 If Freesound rejects the API key with HTTP 401, the Stock Library can connect the user with Freesound OAuth2 instead. Set \`FREESOUND_CLIENT_ID\` and \`FREESOUND_REDIRECT_URI\` in server-only Preview environment variables. The user starts authorization from the dashboard, approves the app at Freesound, copies the one-time authorization code from the registered permission-granted page, and exchanges it through the authenticated dashboard. PKCE (S256) is used. Access and refresh tokens are encrypted with AES-256-GCM using a key derived from \`VOICEOVER_DOWNLOAD_SECRET\`, stored in the private Supabase bucket, and refreshed automatically before expiry. The raw tokens are never returned to the browser. Freesound access tokens expire after 24 hours; a refresh token is used to renew them.
+
+
+## AI video-editing workflow (ChatGPT / Claude MCP)
+
+Voiceover Studio exposes the same authenticated MCP server to compatible clients. The tool flow is:
+
+1. \`search_stock_media\`: search Pixabay images/videos or Freesound audio. Use multiple focused queries (for example, an establishing shot, close-up, transition, ambience and impact sound).
+2. Select the actual result IDs by inspecting title, creator, duration/resolution and license.
+3. \`prepare_video_media_pack\`: pass 1–12 selected \`{provider, media_type, asset_id}\` items. The server imports each selected binary to private Supabase Storage, verifies SHA-256, and writes one ZIP containing \`media/\`, \`manifest.json\`, and \`ATTRIBUTION.txt\`.
+4. The MCP result contains an \`application/zip\` \`resource_link\` with a short-lived signed URL. The MCP client/agent should retrieve that resource into its available execution or editing workspace and extract it. The returned manifest records source IDs, creators, licenses, dimensions/duration, MIME types, byte sizes and SHA-256 checksums.
+5. Use the extracted files as local inputs to the connected video editor/rendering workflow. Do not pass only the remote preview URL to the editor. Keep \`ATTRIBUTION.txt\` with the project.
+
+For individual files, \`import_stock_media_batch\` returns one downloadable resource link per selected file. \`get_stock_asset_download_url\` refreshes an expired link. \`list_stock_assets\` enumerates private files, and \`delete_stock_asset\` removes a saved asset or generated ZIP bundle.
+
+Limits: at most 12 selected assets per batch/pack, 45 MiB per imported item, and 48 MiB per ZIP pack to stay within the configured private bucket limit. Split larger projects into multiple packs. Freesound API imports are currently preview-quality files; original sound uploads are not silently substituted. Freesound API usage and each individual sound license must be respected. Pixabay and Freesound API keys remain server-side only.
+
+**Client workspace limitation:** an MCP resource link makes the actual binary available to the connected MCP client; the client must support downloading/attaching resource links or fetch the signed URL from its own execution environment. This backend cannot write directly to a separate editor's local filesystem by itself. After download/extraction, the AI can use the files automatically only when that AI/editor integration exposes a file or project-import action.
