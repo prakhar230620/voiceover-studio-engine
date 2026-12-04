@@ -80,11 +80,13 @@
         const email = $('email').value.trim().toLowerCase();
         $('send').disabled = true;
         try {
-          const {error:otpError} = await supabase.auth.signInWithOtp({
-            email,
-            options: {emailRedirectTo: location.href, shouldCreateUser:true}
+          const response = await fetch('/api/oauth-send-link', {
+            method: 'POST',
+            headers: {'Content-Type':'application/json'},
+            body: JSON.stringify({email, authorization_id: authorizationId})
           });
-          if (otpError) throw otpError;
+          const result = await response.json();
+          if (!response.ok) throw new Error(result.error || 'This email is not authorized.');
           status('Secure sign-in link sent. Open the email on this device to continue.','ok');
         } catch (error) {
           status(error.message || 'Could not send sign-in link.','error');
