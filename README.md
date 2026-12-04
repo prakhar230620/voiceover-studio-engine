@@ -148,3 +148,8 @@ node --check app.js
 ## Voice rights
 
 Only create profiles from your own voice or recordings for which the speaker has given permission. Keep voice profiles private and delete them when no longer needed.
+
+
+### Freesound OAuth2 connection
+
+If Freesound rejects the API key with HTTP 401, the Stock Library can connect the user with Freesound OAuth2 instead. Set \`FREESOUND_CLIENT_ID\` and \`FREESOUND_REDIRECT_URI\` in server-only Preview environment variables. The user starts authorization from the dashboard, approves the app at Freesound, copies the one-time authorization code from the registered permission-granted page, and exchanges it through the authenticated dashboard. PKCE (S256) is used. Access and refresh tokens are encrypted with AES-256-GCM using a key derived from \`VOICEOVER_DOWNLOAD_SECRET\`, stored in the private Supabase bucket, and refreshed automatically before expiry. The raw tokens are never returned to the browser. Freesound access tokens expire after 24 hours; a refresh token is used to renew them.
