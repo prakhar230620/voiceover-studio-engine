@@ -17,6 +17,10 @@ values (
   array[
     'application/json',
     'application/gzip',
+    'image/jpeg',
+    'image/png',
+    'image/webp',
+    'image/gif',
     'audio/mpeg',
     'audio/mp3',
     'audio/wav',

@@ -357,7 +357,7 @@
     await navigator.clipboard.writeText(config); notify('Claude setup details copied.');
   });
   document.querySelectorAll('.nav-item[href^="#"]').forEach(link => link.addEventListener('click', () => {
-    const id = link.getAttribute('href').slice(1); const titles = { overview: 'Overview', 'voice-library': 'Voice library', 'create-voice': 'Add a voice', generate: 'Voiceover studio', integrations: 'AI integrations' };
+    const id = link.getAttribute('href').slice(1); const titles = { overview: 'Overview', 'voice-library': 'Voice library', 'create-voice': 'Add a voice', generate: 'Voiceover studio', 'stock-library': 'Stock Library', integrations: 'AI integrations' };
     if (titles[id]) $('breadcrumb-current').textContent = titles[id];
   }));
   if (token) login(token).catch(() => { sessionStorage.removeItem(tokenKey); token = ''; });

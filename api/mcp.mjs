@@ -6,6 +6,7 @@ import {
   getGeneration, testFishConnection, testStorageConnection,
 } from '../lib/core.mjs';
 import { downloadVideoFromUrl, getVideoDownloadUrl } from '../lib/video.mjs';
+import { searchStockMedia, importStockAsset, listStockAssets, getStockAssetDownloadUrl, deleteStockAsset } from '../lib/stock-media.mjs';
 import { getSupabaseMcpConfig, MCP_OAUTH_SCOPES, verifySupabaseAccessToken } from '../lib/mcp-auth.mjs';
 
 export function audioResourceResult(job) {
@@ -106,6 +107,65 @@ const tools = [
       properties: { video_id: { type: 'string', minLength: 36, maxLength: 36 } },
       additionalProperties: false,
     },
+  },
+  {
+    name: 'search_stock_media',
+    description: 'Search Pixabay images/videos or Freesound audio. Returns preview URLs, creator, source page, license, dimensions/duration, and stable provider asset IDs. Search results are cached for 24 hours.',
+    inputSchema: {
+      type: 'object', required: ['provider', 'media_type', 'query'],
+      properties: {
+        provider: { type: 'string', enum: ['pixabay', 'freesound'] },
+        media_type: { type: 'string', enum: ['image', 'video', 'audio'] },
+        query: { type: 'string', minLength: 2, maxLength: 100 },
+        page: { type: 'integer', minimum: 1, maximum: 100 },
+        per_page: { type: 'integer', minimum: 3, maximum: 50 },
+        order: { type: 'string', enum: ['popular', 'latest'] },
+        category: { type: 'string', maxLength: 40 },
+        orientation: { type: 'string', enum: ['horizontal', 'vertical'] }
+      }, additionalProperties: false
+    }
+  },
+  {
+    name: 'import_stock_media',
+    description: 'Import one selected Pixabay image/video or Freesound sound preview into private Supabase Storage. Records creator, source URL, license, attribution, checksum and file metadata; returns a 15-minute signed direct-download resource link. Freesound original-quality downloads require a separate Freesound OAuth2 authorization; this tool imports its high-quality preview.',
+    inputSchema: {
+      type: 'object', required: ['provider', 'media_type', 'asset_id'],
+      properties: {
+        provider: { type: 'string', enum: ['pixabay', 'freesound'] },
+        media_type: { type: 'string', enum: ['image', 'video', 'audio'] },
+        asset_id: { type: 'string', minLength: 1, maxLength: 80 }
+      }, additionalProperties: false
+    }
+  },
+  {
+    name: 'list_stock_assets',
+    description: 'List assets saved in the private Stock Library, including provider, media type, filename, license, attribution, size and source page.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        provider: { type: 'string', enum: ['pixabay', 'freesound'] },
+        media_type: { type: 'string', enum: ['image', 'video', 'audio'] },
+        limit: { type: 'integer', minimum: 1, maximum: 500 }
+      }, additionalProperties: false
+    }
+  },
+  {
+    name: 'get_stock_asset_download_url',
+    description: 'Refresh a 15-minute signed URL and direct downloadable resource_link for an asset already saved in private Supabase Storage.',
+    inputSchema: {
+      type: 'object', required: ['asset_id'],
+      properties: { asset_id: { type: 'string', minLength: 36, maxLength: 36 } },
+      additionalProperties: false
+    }
+  },
+  {
+    name: 'delete_stock_asset',
+    description: 'Permanently delete one owner-selected stock asset and its metadata from the private Stock Library.',
+    inputSchema: {
+      type: 'object', required: ['asset_id'],
+      properties: { asset_id: { type: 'string', minLength: 36, maxLength: 36 } },
+      additionalProperties: false
+    }
   },
   {
     name: 'test_fish_connection',
@@ -256,6 +316,30 @@ async function callTool(name, args) {
     const video = await getVideoDownloadUrl(args.video_id);
     return videoResourceResult(video);
   }
+  if (name === 'search_stock_media') {
+    const result = await searchStockMedia(args);
+    return textResult(result);
+  }
+  if (name === 'import_stock_media') {
+    const asset = await importStockAsset(args);
+    const instruction = asset.provider === 'freesound'
+      ? 'This file is a Freesound preview (not its original upload). Credit the sound creator as required by the recorded license. Check the sound license before public release.'
+      : 'This file is stored privately in Voiceover Studio. Credit Pixabay as the source in the media picker; the download URL expires after 15 minutes.';
+    const details = Object.assign({}, asset, { instruction: instruction });
+    return { content: [
+      { type: 'text', text: JSON.stringify(details, null, 2) },
+      { type: 'resource_link', uri: asset.download_url, name: asset.filename, title: 'Imported stock media', description: instruction, mimeType: asset.content_type, size: asset.size_bytes }
+    ] };
+  }
+  if (name === 'list_stock_assets') return textResult({ assets: await listStockAssets(args) });
+  if (name === 'get_stock_asset_download_url') {
+    const asset = await getStockAssetDownloadUrl(args.asset_id);
+    return { content: [
+      { type: 'text', text: JSON.stringify(asset, null, 2) },
+      { type: 'resource_link', uri: asset.download_url, name: asset.filename, title: 'Saved stock media', description: 'Private asset download link; expires in 15 minutes.', mimeType: asset.content_type, size: asset.size_bytes }
+    ] };
+  }
+  if (name === 'delete_stock_asset') return textResult(await deleteStockAsset(args.asset_id));
   if (name === 'test_fish_connection') return textResult(await testFishConnection());
   if (name === 'test_storage_connection') return textResult(await testStorageConnection());
   throw new Error(`Unknown tool: ${name}`);
