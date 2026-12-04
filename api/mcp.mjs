@@ -6,7 +6,7 @@ import {
   getGeneration, testFishConnection, testStorageConnection,
 } from '../lib/core.mjs';
 import { downloadVideoFromUrl, getVideoDownloadUrl } from '../lib/video.mjs';
-import { searchStockMedia, importStockAsset, listStockAssets, getStockAssetDownloadUrl, deleteStockAsset } from '../lib/stock-media.mjs';
+import { searchStockMedia, importStockAsset, importStockAssetsBatch, createStockMediaBundle, listStockAssets, getStockAssetDownloadUrl, deleteStockAsset } from '../lib/stock-media.mjs';
 import { getSupabaseMcpConfig, MCP_OAUTH_SCOPES, verifySupabaseAccessToken } from '../lib/mcp-auth.mjs';
 
 export function audioResourceResult(job) {
@@ -134,6 +134,46 @@ const tools = [
         provider: { type: 'string', enum: ['pixabay', 'freesound'] },
         media_type: { type: 'string', enum: ['image', 'video', 'audio'] },
         asset_id: { type: 'string', minLength: 1, maxLength: 80 }
+      }, additionalProperties: false
+    }
+  },
+  {
+    name: 'import_stock_media_batch',
+    description: 'AGENT DOWNLOAD TOOL: Import 1–12 selected Pixabay images/videos or Freesound audio previews in one call. Returns one direct signed binary resource_link per successful asset (image/jpeg, video/mp4, audio/mpeg, etc.), plus file sizes, SHA-256, creator, source and license. The MCP client can download these actual files into its available workspace; no user download/re-upload is needed. Use search_stock_media first, choose the asset IDs, then call this tool.',
+    inputSchema: {
+      type: 'object', required: ['items'],
+      properties: {
+        items: {
+          type: 'array', minItems: 1, maxItems: 12,
+          items: {
+            type: 'object', required: ['provider', 'media_type', 'asset_id'],
+            properties: {
+              provider: { type: 'string', enum: ['pixabay', 'freesound'] },
+              media_type: { type: 'string', enum: ['image', 'video', 'audio'] },
+              asset_id: { type: 'string', minLength: 1, maxLength: 80 }
+            }, additionalProperties: false
+          }
+        }
+      }, additionalProperties: false
+    }
+  },
+  {
+    name: 'prepare_video_media_pack',
+    description: 'ONE-CALL VIDEO EDITING HANDOFF: Given 1–12 media choices, import the real Pixabay/Freesound binary files into private storage, assemble them into a ZIP, and return a downloadable application/zip resource_link. The ZIP contains media/ files, manifest.json and ATTRIBUTION.txt. This is the preferred final step after search_stock_media: the AI selects the best search result IDs, calls this tool once, then its connected MCP client downloads/extracts the ZIP into its editing workspace. Files up to 150 MiB total; each individual import is limited to 45 MiB. Freesound items are the available preview files, not original uploads.',
+    inputSchema: {
+      type: 'object', required: ['items'],
+      properties: {
+        items: {
+          type: 'array', minItems: 1, maxItems: 12,
+          items: {
+            type: 'object', required: ['provider', 'media_type', 'asset_id'],
+            properties: {
+              provider: { type: 'string', enum: ['pixabay', 'freesound'] },
+              media_type: { type: 'string', enum: ['image', 'video', 'audio'] },
+              asset_id: { type: 'string', minLength: 1, maxLength: 80 }
+            }, additionalProperties: false
+          }
+        }
       }, additionalProperties: false
     }
   },
@@ -329,6 +369,38 @@ async function callTool(name, args) {
     return { content: [
       { type: 'text', text: JSON.stringify(details, null, 2) },
       { type: 'resource_link', uri: asset.download_url, name: asset.filename, title: 'Imported stock media', description: instruction, mimeType: asset.content_type, size: asset.size_bytes }
+    ] };
+  }
+  if (name === 'import_stock_media_batch') {
+    const result = await importStockAssetsBatch(args);
+    const content = [{ type: 'text', text: JSON.stringify(result, null, 2) }];
+    for (const asset of result.assets.filter(item => item.imported)) {
+      content.push({
+        type: 'resource_link',
+        uri: asset.download_url,
+        name: asset.filename,
+        title: asset.title || 'Imported stock media',
+        description: asset.attribution + ' | License: ' + asset.license,
+        mimeType: asset.content_type,
+        size: asset.size_bytes,
+      });
+    }
+    return { content };
+  }
+  if (name === 'prepare_video_media_pack') {
+    const imported = await importStockAssetsBatch(args);
+    const successful = imported.assets.filter(item => item.imported && item.id);
+    if (!successful.length) return textResult({ ...imported, error: 'No selected stock assets could be imported, so no media pack was created.' }, true);
+    const bundle = await createStockMediaBundle({ asset_ids: successful.map(item => item.id) });
+    return { content: [
+      { type: 'text', text: JSON.stringify({
+        ...bundle,
+        imported_count: imported.imported_count,
+        failed_count: imported.failed_count,
+        failures: imported.assets.filter(item => !item.imported),
+        workspace_instructions: 'Download the attached ZIP resource into your editing workspace, extract it, inspect manifest.json, then use the files under media/. Read ATTRIBUTION.txt before publishing. These are real binary files, not remote preview URLs.',
+      }, null, 2) },
+      { type: 'resource_link', uri: bundle.download_url, name: bundle.filename, title: 'Download video media pack', description: 'ZIP containing actual selected image/video/audio files, manifest.json, and ATTRIBUTION.txt. Download and extract into your video editing workspace.', mimeType: 'application/zip', size: bundle.size_bytes },
     ] };
   }
   if (name === 'list_stock_assets') return textResult({ assets: await listStockAssets(args) });
