@@ -9,7 +9,8 @@
   "dependencies": {
     "@vercel/blob": "2.3.0",
     "@vercel/connect": "2.9.5",
-    "@supabase/supabase-js": "2.119.2"
+    "@supabase/supabase-js": "2.119.2",
+    "jose": "6.2.19"
   },
   "scripts": {
     "check": "node --check api/v1.mjs && node --check api/mcp.mjs && node --check api/download.mjs && node --check api/video-download.mjs && node --check lib/video.mjs && node --check lib/core.mjs && node --check lib/vercel-node.mjs && node --check app.js",
