@@ -22,12 +22,7 @@ export default withNodeHandler(async (request) => {
     });
   }
 
-  const allowedEmails = String(process.env.VOICEOVER_MCP_ALLOWED_EMAILS || '')
-    .split(',')
-    .map(value => value.trim().toLowerCase())
-    .filter(Boolean);
-
-  return new Response(JSON.stringify({ supabaseUrl, publishableKey, allowedEmails }), {
+  return new Response(JSON.stringify({ supabaseUrl, publishableKey, ownerAllowlistConfigured: Boolean(process.env.VOICEOVER_MCP_ALLOWED_EMAILS || process.env.VOICEOVER_MCP_ALLOWED_SUBJECTS) }), {
     status: 200,
     headers: {
       'Content-Type': 'application/json; charset=utf-8',
