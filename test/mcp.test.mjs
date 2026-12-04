@@ -8,6 +8,8 @@ process.env.VOICEOVER_STUDIO_AGENT_TOKEN = 'agent-test-token-1234567890123456789
 delete process.env.SUPABASE_URL;
 delete process.env.SUPABASE_SECRET_KEY;
 delete process.env.SUPABASE_SERVICE_ROLE_KEY;
+delete process.env.CUTTINGFLOOR_API_KEY;
+delete process.env.CUTTINGFLOOR_SYNC_API_KEY;
 
 const { default: handler } = await import('../api/mcp.mjs');
 
@@ -103,6 +105,7 @@ test('MCP lists voiceover and Supabase storage diagnostic tools for the agent', 
   assert.ok(names.includes('import_stock_media_batch'));
   assert.ok(names.includes('prepare_video_media_pack'));
   assert.ok(names.includes('transfer_stock_assets_to_canva'));
+  assert.ok(names.includes('cuttingfloor_status'));
 });
 
 test('MCP carries a previously negotiated protocol version into tool responses', async () => {
