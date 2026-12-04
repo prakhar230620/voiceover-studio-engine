@@ -197,8 +197,6 @@
         : 'Not connected. Connect with OAuth2 to avoid API-key 401 errors.';
       $('freesound-oauth-badge').textContent = connected ? 'CONNECTED' : 'NOT CONNECTED';
       $('freesound-oauth-badge').classList.toggle('connected', connected);
-      $('freesound-authorization-code').disabled = connected;
-      $('freesound-exchange-button').disabled = connected;
       $('freesound-connect-button').textContent = connected ? 'Reconnect Freesound' : 'Connect Freesound ↗';
     } catch (e) {
       $('freesound-oauth-status').textContent = e.message;
@@ -209,31 +207,12 @@
     setBusy(button, true, 'Preparing…');
     try {
       const result = await call('freesound.oauth.start');
-      sessionStorage.setItem('freesound-oauth-state', result.state);
       const link = $('freesound-authorize-link');
       link.href = result.authorization_url;
       link.classList.remove('hidden');
-      $('freesound-oauth-message').textContent = 'Authorization page opened. After approval, copy the code Freesound displays and paste it below.';
+      $('freesound-oauth-message').textContent = 'Authorize Freesound in the new tab. After approval, Freesound will return here automatically.';
       const opened = window.open(result.authorization_url, '_blank', 'noopener,noreferrer');
       if (!opened) $('freesound-oauth-message').textContent = 'Popup blocked. Tap “Open authorization page” to continue.';
-    } catch (e) {
-      $('freesound-oauth-message').textContent = e.message;
-    } finally { setBusy(button, false); }
-  }
-  async function completeFreesoundOAuth() {
-    const state = sessionStorage.getItem('freesound-oauth-state') || '';
-    const code = $('freesound-authorization-code').value.trim();
-    if (!state) { $('freesound-oauth-message').textContent = 'Tap Connect Freesound first to start a fresh authorization.'; return; }
-    if (!code) { $('freesound-oauth-message').textContent = 'Paste the authorization code from Freesound.'; return; }
-    const button = $('freesound-exchange-button');
-    setBusy(button, true, 'Connecting…');
-    try {
-      const result = await call('freesound.oauth.exchange', { state: state, code: code });
-      sessionStorage.removeItem('freesound-oauth-state');
-      $('freesound-authorization-code').value = '';
-      $('freesound-oauth-message').textContent = result.message || 'Freesound connected successfully.';
-      $('freesound-authorize-link').classList.add('hidden');
-      await loadFreesoundOAuthStatus();
     } catch (e) {
       $('freesound-oauth-message').textContent = e.message;
     } finally { setBusy(button, false); }
@@ -254,7 +233,9 @@
       if ($('stock-provider').value === 'freesound') loadFreesoundOAuthStatus();
     });
     $('freesound-connect-button').addEventListener('click', startFreesoundOAuth);
-    $('freesound-exchange-button').addEventListener('click', completeFreesoundOAuth);
+    window.addEventListener('focus', () => {
+      if ($('stock-provider').value === 'freesound') loadFreesoundOAuthStatus();
+    });
     $('stock-search-button').addEventListener('click', search);
     $('stock-query').addEventListener('keydown', (event) => { if (event.key === 'Enter') search(); });
     $('stock-refresh-library').addEventListener('click', async () => {
