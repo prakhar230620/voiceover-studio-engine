@@ -5,6 +5,7 @@ on:
     branches:
       - main
       - fix/api-mcp-storage-hardening
+      - feat/chatgpt-mcp-oauth
   pull_request:
     branches:
       - main
