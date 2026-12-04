@@ -124,6 +124,22 @@
           </div>
           <div class="stock-search-footer"><span class="muted tiny">Search results are cached for 24 hours. Imports are limited to 45 MB per asset.</span><button id="stock-search-button" class="btn btn-primary" type="button">Search media ↗</button></div>
           <div class="stock-license-note"><strong>License reminder</strong><span>Keep the source and creator credits with each imported asset. Freesound API access is currently used for personal, non-commercial projects; check each sound’s individual CC license before using it in a video.</span></div>
+          <div id="freesound-oauth-panel" class="freesound-oauth-panel hidden">
+            <div class="freesound-oauth-header">
+              <div><strong>Connect Freesound account</strong><p id="freesound-oauth-status" class="muted tiny">Not connected. Use Freesound OAuth2 for a persistent connection.</p></div>
+              <span id="freesound-oauth-badge" class="mcp-badge">NOT CONNECTED</span>
+            </div>
+            <p class="muted tiny">1. Tap Connect and authorize Voiceover Studio on Freesound. 2. Copy the code shown on Freesound’s permission page. 3. Paste it below. Tokens are encrypted in private storage and refreshed automatically.</p>
+            <div class="freesound-oauth-actions">
+              <button id="freesound-connect-button" class="btn btn-primary btn-small" type="button">Connect Freesound ↗</button>
+              <a id="freesound-authorize-link" class="btn btn-quiet btn-small hidden" href="#" target="_blank" rel="noopener noreferrer">Open authorization page ↗</a>
+            </div>
+            <div class="freesound-code-row">
+              <input id="freesound-authorization-code" type="text" autocomplete="off" placeholder="Paste Freesound authorization code" maxlength="500">
+              <button id="freesound-exchange-button" class="btn btn-quiet btn-small" type="button">Complete connection</button>
+            </div>
+            <div id="freesound-oauth-message" class="inline-message" aria-live="polite"></div>
+          </div>
           <div id="stock-message" class="inline-message" aria-live="polite"></div>
         </article>
         <div id="stock-results" class="stock-grid"><div class="empty-state">Search for images, video clips or sound effects to begin.</div></div>
