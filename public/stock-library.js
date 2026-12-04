@@ -188,8 +188,59 @@
       $('stock-results').replaceChildren();
     } finally { setBusy(button, false); }
   }
+  async function loadFreesoundOAuthStatus() {
+    try {
+      const result = await call('freesound.oauth.status');
+      const connected = Boolean(result.connected);
+      $('freesound-oauth-status').textContent = connected
+        ? 'Connected with OAuth2 · token refresh is automatic · expires ' + new Date(result.expires_at).toLocaleString()
+        : 'Not connected. Connect with OAuth2 to avoid API-key 401 errors.';
+      $('freesound-oauth-badge').textContent = connected ? 'CONNECTED' : 'NOT CONNECTED';
+      $('freesound-oauth-badge').classList.toggle('connected', connected);
+      $('freesound-authorization-code').disabled = connected;
+      $('freesound-exchange-button').disabled = connected;
+      $('freesound-connect-button').textContent = connected ? 'Reconnect Freesound' : 'Connect Freesound ↗';
+    } catch (e) {
+      $('freesound-oauth-status').textContent = e.message;
+    }
+  }
+  async function startFreesoundOAuth() {
+    const button = $('freesound-connect-button');
+    setBusy(button, true, 'Preparing…');
+    try {
+      const result = await call('freesound.oauth.start');
+      sessionStorage.setItem('freesound-oauth-state', result.state);
+      const link = $('freesound-authorize-link');
+      link.href = result.authorization_url;
+      link.classList.remove('hidden');
+      $('freesound-oauth-message').textContent = 'Authorization page opened. After approval, copy the code Freesound displays and paste it below.';
+      const opened = window.open(result.authorization_url, '_blank', 'noopener,noreferrer');
+      if (!opened) $('freesound-oauth-message').textContent = 'Popup blocked. Tap “Open authorization page” to continue.';
+    } catch (e) {
+      $('freesound-oauth-message').textContent = e.message;
+    } finally { setBusy(button, false); }
+  }
+  async function completeFreesoundOAuth() {
+    const state = sessionStorage.getItem('freesound-oauth-state') || '';
+    const code = $('freesound-authorization-code').value.trim();
+    if (!state) { $('freesound-oauth-message').textContent = 'Tap Connect Freesound first to start a fresh authorization.'; return; }
+    if (!code) { $('freesound-oauth-message').textContent = 'Paste the authorization code from Freesound.'; return; }
+    const button = $('freesound-exchange-button');
+    setBusy(button, true, 'Connecting…');
+    try {
+      const result = await call('freesound.oauth.exchange', { state: state, code: code });
+      sessionStorage.removeItem('freesound-oauth-state');
+      $('freesound-authorization-code').value = '';
+      $('freesound-oauth-message').textContent = result.message || 'Freesound connected successfully.';
+      $('freesound-authorize-link').classList.add('hidden');
+      await loadFreesoundOAuthStatus();
+    } catch (e) {
+      $('freesound-oauth-message').textContent = e.message;
+    } finally { setBusy(button, false); }
+  }
   function updateProviderOptions() {
     const provider = $('stock-provider').value;
+    $('freesound-oauth-panel').classList.toggle('hidden', provider !== 'freesound');
     const choices = allowedMedia[provider];
     $('stock-media-type').replaceChildren();
     choices.forEach((value) => $('stock-media-type').add(new Option(value.charAt(0).toUpperCase() + value.slice(1), value)));
@@ -198,13 +249,19 @@
   }
   function init() {
     if (!$('stock-library')) return;
-    $('stock-provider').addEventListener('change', updateProviderOptions);
+    $('stock-provider').addEventListener('change', () => {
+      updateProviderOptions();
+      if ($('stock-provider').value === 'freesound') loadFreesoundOAuthStatus();
+    });
+    $('freesound-connect-button').addEventListener('click', startFreesoundOAuth);
+    $('freesound-exchange-button').addEventListener('click', completeFreesoundOAuth);
     $('stock-search-button').addEventListener('click', search);
     $('stock-query').addEventListener('keydown', (event) => { if (event.key === 'Enter') search(); });
     $('stock-refresh-library').addEventListener('click', async () => {
       try { await loadLibrary(); message('Stock Library refreshed.'); } catch (e) { message(e.message, true); }
     });
     updateProviderOptions();
+    loadFreesoundOAuthStatus();
     if (sessionStorage.getItem(TOKEN_KEY)) loadLibrary().catch((e) => message(e.message, true));
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
