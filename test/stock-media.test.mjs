@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { stockAssetFilename, stockAssetContentDisposition, parseStockByteRange, createStockZipArchive, importStockAssetsBatch, createStockMediaBundle, searchStockMedia } from '../lib/stock-media.mjs';
+import { stockAssetFilename, stockAssetContentDisposition, parseStockByteRange, createStockZipArchive, importStockAssetsBatch, createStockMediaBundle, isValidCanvaUploadUrl, searchStockMedia } from '../lib/stock-media.mjs';
 
 test('stock filenames are reduced to safe download names', () => {
   assert.equal(stockAssetFilename({ filename: '../../bad name.mp4' }), '.._.._bad_name.mp4');
@@ -63,4 +63,20 @@ test('batch import requires between one and twelve selected assets', async () =>
 test('media pack requires one to twelve saved asset IDs', async () => {
   await assert.rejects(createStockMediaBundle({ asset_ids: [] }), /between 1 and 12/);
   await assert.rejects(createStockMediaBundle({ asset_ids: ['a', 'a'] }), /not contain duplicates/);
+});
+
+test('Canva transfer only accepts secure one-time upload URLs from Canva', () => {
+  assert.equal(isValidCanvaUploadUrl('https://www.canva.com/upload/one-time-token'), true);
+  assert.equal(isValidCanvaUploadUrl('https://www.canva.com:443/upload/one-time-token'), true);
+  assert.equal(isValidCanvaUploadUrl('http://www.canva.com/upload/token'), false);
+  assert.equal(isValidCanvaUploadUrl('https://canva.com/upload/token'), false);
+  assert.equal(isValidCanvaUploadUrl('https://evil.example/upload/token'), false);
+  assert.equal(isValidCanvaUploadUrl('https://www.canva.com.evil.example/upload/token'), false);
+  assert.equal(isValidCanvaUploadUrl('https://user@www.canva.com/upload/token'), false);
+  assert.equal(isValidCanvaUploadUrl('https://www.canva.com/'), false);
+});
+test('Canva transfer batch requires between one and twelve upload URLs', async () => {
+  const { transferStockAssetsToCanva } = await import('../lib/stock-media.mjs');
+  await assert.rejects(transferStockAssetsToCanva({ items: [] }), /between 1 and 12/);
+  await assert.rejects(transferStockAssetsToCanva({ items: new Array(13).fill({ asset_id: '123', upload_url: 'https://www.canva.com/upload/token' }) }), /between 1 and 12/);
 });
