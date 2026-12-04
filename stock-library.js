@@ -108,6 +108,22 @@
     }
     items.forEach((asset) => {
       const card = node('article', 'stock-library-row');
+      const media = node('div', 'stock-library-preview');
+      if (asset.media_type === 'image' && asset.preview_url) {
+        const image = node('img', 'stock-library-preview-image');
+        image.loading = 'lazy'; image.alt = asset.title || asset.filename; image.src = asset.preview_url;
+        media.append(image);
+      } else if (asset.media_type === 'video' && asset.preview_url) {
+        const video = node('video', 'stock-library-preview-video');
+        video.controls = true; video.playsInline = true; video.preload = 'metadata'; video.src = asset.preview_url;
+        video.setAttribute('aria-label', 'Preview ' + (asset.title || asset.filename));
+        media.append(video);
+      } else if (asset.media_type === 'audio' && asset.preview_url) {
+        const audio = node('audio', 'stock-library-preview-audio');
+        audio.controls = true; audio.preload = 'none'; audio.src = asset.preview_url;
+        audio.setAttribute('aria-label', 'Preview ' + (asset.title || asset.filename));
+        media.append(audio);
+      }
       const summary = node('div', 'stock-library-summary');
       summary.append(node('strong', '', asset.title || asset.filename));
       summary.append(node('span', '', asset.provider + ' · ' + asset.media_type + ' · ' + asset.filename));
@@ -139,7 +155,7 @@
         finally { setBusy(remove, false); }
       });
       actions.append(download, remove);
-      card.append(summary, actions);
+      card.append(media, summary, actions);
       target.append(card);
     });
   }
