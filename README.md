@@ -42,29 +42,31 @@ Do not put a Fish Audio API key in `.env`, source files, browser code, or AI age
 
 All `/api/v1` routes except the initial `auth.check` exchange require a Bearer token. Use the admin token for the browser owner session and the agent token for external clients. The MCP endpoint requires a Bearer token and exposes a constrained voiceover tool set. For MCP JSON/base64 uploads, the reference-audio limit is 3 MiB to keep the encoded request under the Vercel Function body limit; the browser multipart uploader allows up to 4 MiB.
 
-### Optional ChatGPT MCP OAuth (WorkOS AuthKit)
+### ChatGPT MCP OAuth (Supabase Auth)
 
-The existing Claude connector remains on its dedicated static agent Bearer token. ChatGPT can use OAuth without changing that Claude configuration. OAuth support is opt-in and only becomes active when `WORKOS_AUTHKIT_DOMAIN` is configured.
+The existing Claude connector continues to use its dedicated `VOICEOVER_STUDIO_AGENT_TOKEN`. ChatGPT uses Supabase Auth OAuth 2.1; no WorkOS account or WorkOS API key is required. Supabase documents OAuth 2.1 as having no separate charge (OAuth sign-ins count toward the project's MAU quota).
 
-This service stores voice profiles and generated jobs in one private Voiceover Studio account. For that reason, OAuth access is fail-closed: `VOICEOVER_MCP_ALLOWED_SUBJECTS` must contain the exact WorkOS user ID(s) allowed to operate the MCP tools. Do not leave this variable empty when enabling OAuth.
+Required Vercel environment variables:
 
-Optional Vercel environment variables:
+- `SUPABASE_URL`: existing Voiceover Studio Supabase project URL.
+- `SUPABASE_PUBLISHABLE_KEY`: public/publishable key for the same project (or `SUPABASE_ANON_KEY` for the legacy anon key).
+- `VOICEOVER_MCP_ALLOWED_EMAILS`: comma-separated owner email allowlist. Keep this restricted to the owner because this V1 backend uses one shared Voiceover Studio data store.
+- `VOICEOVER_MCP_RESOURCE_URL`: optional exact public MCP URL. If omitted, the server derives it from the request URL.
 
-- `WORKOS_AUTHKIT_DOMAIN`: the HTTPS AuthKit issuer domain shown in the WorkOS dashboard (for example, `https://your-project.authkit.app`).
-- `VOICEOVER_MCP_RESOURCE_URL`: exact registered MCP resource indicator: `https://voiceover-studio-engine-lilac.vercel.app/api/mcp`.
-- `VOICEOVER_MCP_ALLOWED_SUBJECTS`: comma-separated WorkOS user IDs (the `sub` claim) authorized to use this single-account service.
+No Supabase secret/service-role key is returned to the browser. The consent page only receives the public publishable key and the owner email allowlist. MCP access is denied unless the JWT email or subject matches the server-side owner allowlist. The existing Claude static Bearer token remains accepted.
 
-After adding those variables and deploying the feature branch:
+Supabase Dashboard setup:
 
-1. In WorkOS, open Connect → Configuration and enable Client ID Metadata Documents (CIMD). Enable Dynamic Client Registration only as a compatibility fallback if needed.
-2. In WorkOS Connect, add the exact `VOICEOVER_MCP_RESOURCE_URL` above as a Resource Indicator.
-3. Create or identify the owner user in the WorkOS environment and copy that user's WorkOS ID into `VOICEOVER_MCP_ALLOWED_SUBJECTS`. Keep the allowlist restricted to the owner.
-4. Check `https://voiceover-studio-engine-lilac.vercel.app/.well-known/oauth-protected-resource`. It should return the MCP resource URL and the AuthKit issuer. The companion `/.well-known/oauth-authorization-server` endpoint proxies AuthKit discovery metadata.
-5. In ChatGPT Plugins → Add custom MCP server, use the existing `/api/mcp` URL and select OAuth authentication. Complete the WorkOS authorization prompt and install the plugin.
+1. Open Authentication → OAuth Server and enable the OAuth 2.1 server.
+2. Enable Dynamic Client Registration so ChatGPT can register its OAuth client.
+3. Set the Authorization Path to `/oauth/consent`.
+4. Under Authentication → URL Configuration, set the Site URL to the deployed Voiceover Studio origin and include that origin in allowed redirect URLs.
+5. In Authentication → Users, create/invite the owner user using the same email configured in `VOICEOVER_MCP_ALLOWED_EMAILS`. The consent page then sends that owner a magic sign-in link.
+6. In Authentication → JWT Signing Keys, use an asymmetric ES256 or RS256 signing key for user access tokens.
+7. Check `https://YOUR-VOICEOVER-STUDIO-DOMAIN/.well-known/oauth-protected-resource`. Its `authorization_servers` value should be the project's `https://<project-ref>.supabase.co/auth/v1` issuer.
+8. Add the MCP URL `https://YOUR-VOICEOVER-STUDIO-DOMAIN/api/mcp` in ChatGPT and choose OAuth. ChatGPT discovers the Supabase authorization server and opens `/oauth/consent` for owner sign-in and approval.
 
-The MCP endpoint accepts either the legacy `VOICEOVER_STUDIO_AGENT_TOKEN` (for Claude) or an AuthKit JWT whose signature, issuer, audience, expiry, and allowed subject are verified. Missing/invalid OAuth credentials return the MCP `mcp/www_authenticate` challenge needed to launch ChatGPT's account-linking UI.
-
-If `VOICEOVER_MCP_ALLOWED_ORIGINS` is explicitly set, include `https://chatgpt.com` alongside the existing Claude origins. The default origin list includes ChatGPT and Claude. Never add the WorkOS API key, AuthKit client secret, admin token, or agent token to source control or the ChatGPT description field.
+Supabase OAuth discovery is served by Supabase itself at `https://<project-ref>.supabase.co/.well-known/oauth-authorization-server/auth/v1`; this app only serves the protected-resource metadata. Dynamic registration and the OAuth server must be enabled in the Supabase dashboard before connecting ChatGPT. Do not add any Supabase secret key, admin token, agent token, or provider API key to browser configuration or the ChatGPT connector.
 
 ## REST API
 
