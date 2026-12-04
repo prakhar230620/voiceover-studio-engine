@@ -6,7 +6,7 @@ import {
   getGeneration, testFishConnection, testStorageConnection,
 } from '../lib/core.mjs';
 import { downloadVideoFromUrl, getVideoDownloadUrl } from '../lib/video.mjs';
-import { getWorkOSMcpConfig, MCP_OAUTH_SCOPES, verifyWorkOSAccessToken } from '../lib/mcp-auth.mjs';
+import { getSupabaseMcpConfig, MCP_OAUTH_SCOPES, verifySupabaseAccessToken } from '../lib/mcp-auth.mjs';
 
 export function audioResourceResult(job) {
   const filename = `voiceover-${job.id}.mp3`;
@@ -164,8 +164,8 @@ async function authorizeMcpCall(request) {
   if (isAuthorized(request, 'agent')) return { ok: true, authType: 'legacy-agent-token' };
   const token = getBearerToken(request);
   if (!token) return { ok: false, reason: 'missing_token' };
-  const result = await verifyWorkOSAccessToken(token, request.url);
-  return result.ok ? { ...result, authType: 'workos-oauth' } : result;
+  const result = await verifySupabaseAccessToken(token, request.url);
+  return result.ok ? { ...result, authType: 'supabase-oauth' } : result;
 }
 
 function getOAuthChallenge(request) {
@@ -182,7 +182,7 @@ function authenticationRequiredResult(challenge) {
 }
 
 function toolsForRequest(request) {
-  if (!getWorkOSMcpConfig(request.url)) return tools;
+  if (!getSupabaseMcpConfig(request.url)) return tools;
   const securitySchemes = [{ type: 'oauth2', scopes: [...MCP_OAUTH_SCOPES] }];
   return tools.map((tool) => ({
     ...tool,
@@ -309,12 +309,12 @@ async function handler(request) {
     return finish(rpcError(id, -32602, `Unsupported MCP protocol version: ${String(responseProtocolVersion)}`));
   }
 
-  const workOSConfig = getWorkOSMcpConfig(request.url);
-  const publicDiscoveryMethod = Boolean(workOSConfig) &&
+  const supabaseOAuthConfig = getSupabaseMcpConfig(request.url);
+  const publicDiscoveryMethod = Boolean(supabaseOAuthConfig) &&
     ['initialize', 'notifications/initialized', 'ping', 'tools/list'].includes(method);
 
   if (!publicDiscoveryMethod) {
-    if (method === 'tools/call' && workOSConfig) {
+    if (method === 'tools/call' && supabaseOAuthConfig) {
       const auth = await authorizeMcpCall(request);
       if (!auth.ok) {
         if (auth.reason === 'missing_token' || auth.reason === 'invalid_token') {
@@ -325,10 +325,10 @@ async function handler(request) {
         }
 
         const message = auth.reason === 'subject_not_allowed'
-          ? 'This Voiceover Studio account is not authorized for this MCP server.'
-          : auth.reason === 'subject_allowlist_not_configured'
-            ? 'MCP OAuth is not ready: configure VOICEOVER_MCP_ALLOWED_SUBJECTS with the owner WorkOS user ID.'
-            : 'Unauthorized. A valid Voiceover Studio agent token or approved WorkOS account is required.';
+          ? 'This Supabase account is not on the Voiceover Studio MCP owner allowlist.'
+          : auth.reason === 'allowlist_not_configured'
+            ? 'MCP OAuth is not ready: configure VOICEOVER_MCP_ALLOWED_EMAILS or VOICEOVER_MCP_ALLOWED_SUBJECTS for the owner.'
+            : 'Unauthorized. A valid Voiceover Studio agent token or approved Supabase account is required.';
         return finish(response(id, { content: [{ type: 'text', text: message }], isError: true }));
       }
     } else if (!isAuthorized(request, 'agent')) {
