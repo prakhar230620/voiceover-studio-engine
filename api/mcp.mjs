@@ -8,6 +8,7 @@ import {
 import { downloadVideoFromUrl, getVideoDownloadUrl } from '../lib/video.mjs';
 import { searchStockMedia, importStockAsset, importStockAssetsBatch, createStockMediaBundle, transferStockAssetsToCanva, listStockAssets, getStockAssetDownloadUrl, deleteStockAsset } from '../lib/stock-media.mjs';
 import { getSupabaseMcpConfig, MCP_OAUTH_SCOPES, verifySupabaseAccessToken } from '../lib/mcp-auth.mjs';
+import { callCuttingfloorTool, getCuttingfloorStatus, getCuttingfloorTools, isCuttingfloorTool } from '../lib/cuttingfloor.mjs';
 
 export function audioResourceResult(job) {
   const filename = `voiceover-${job.id}.mp3`;
@@ -237,6 +238,11 @@ const tools = [
     description: 'Verify the private Supabase Storage configuration with an upload, compressed/identity readback, SHA-256 integrity check, and cleanup. Does not expose storage credentials or object contents.',
     inputSchema: { type: 'object', properties: {}, additionalProperties: false },
   },
+  {
+    name: 'cuttingfloor_status',
+    description: 'Check whether the server-side Cuttingfloor account key is configured, verify account access through the read-only credits endpoint, and report the available Cuttingfloor tool count. Never ask the user to paste the API key into chat.',
+    inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+  },
 ];
 
 function response(id, result, status = 200, protocolVersion = '2025-11-25', extraHeaders = {}) {
@@ -301,10 +307,12 @@ function authenticationRequiredResult(challenge) {
   };
 }
 
-function toolsForRequest(request) {
-  if (!getSupabaseMcpConfig(request.url)) return tools;
+async function toolsForRequest(request) {
+  const cuttingfloorTools = await getCuttingfloorTools();
+  const availableTools = [...tools, ...cuttingfloorTools];
+  if (!getSupabaseMcpConfig(request.url)) return availableTools;
   const securitySchemes = [{ type: 'oauth2', scopes: [...MCP_OAUTH_SCOPES] }];
-  return tools.map((tool) => ({
+  return availableTools.map((tool) => ({
     ...tool,
     _meta: { ...(tool._meta || {}), securitySchemes },
   }));
@@ -312,6 +320,11 @@ function toolsForRequest(request) {
 
 async function callTool(name, args) {
   if (!args || typeof args !== 'object' || Array.isArray(args)) throw new Error('Tool arguments must be a JSON object.');
+  if (name === 'cuttingfloor_status') {
+    if (Object.keys(args).length) throw new Error('cuttingfloor_status does not accept arguments.');
+    return textResult(await getCuttingfloorStatus());
+  }
+  if (isCuttingfloorTool(name)) return callCuttingfloorTool(name, args);
   if (name === 'list_voices') {
     if (Object.keys(args).length) throw new Error('list_voices does not accept arguments.');
     return textResult({ voices: await listVoices() });
@@ -563,12 +576,12 @@ async function handler(request) {
         protocolVersion: requestedVersion,
         capabilities: { tools: {} },
         serverInfo: { name: 'voiceover-studio-engine', version: '1.0.0' },
-        instructions: 'For voiceovers: list_voices, generate_voiceover, process_generation until completed, then call get_download_url. That tool returns both the signed download_url and a downloadable audio/mpeg resource_link; use the resource_link URI to retrieve the MP3 directly and do not ask the user to download or re-upload it. The link expires after 15 minutes; call get_download_url again if it expires. For video files: when the user provides a direct public HTTPS video-file URL, call download_video_from_url; it stores the file privately and returns a short-lived signed URL/resource_link, so the user does not need to download and re-upload it. Use get_video_download_url to refresh an expired link. Supported direct files are MP4, WebM, MOV, or Matroska up to 45 MiB. Do not attempt login-only, DRM-protected, paywalled, or watch-page extraction. Only clone voices with the speaker\'s permission.',
+        instructions: 'Voiceover Studio + Cuttingfloor are available through this one MCP connector. For voiceovers: call list_voices, generate_voiceover, process_generation repeatedly until completed, then get_download_url. Use the returned signed audio URL/resource link as a source URL for Cuttingfloor media.import; do not ask the user to download and re-upload it. For stock media: use search_stock_media, import_stock_media_batch or prepare_video_media_pack, then import the returned signed media URLs into Cuttingfloor. For video editing, use the tools prefixed cuttingfloor__: first import user footage/media, then analyze it (transcript, scenes, beats/faces as relevant), create a timeline with the target aspect ratio and FPS, add and edit clips, captions, titles, graphics, transitions, voiceover, music and sound effects. Cuttingfloor timelines are immutable: keep and use the newest timeline_id returned after each edit. Inspect previews and run available QA/check tools; fix problems before export. Long-running operations return a job_id; poll with cuttingfloor__job_get (or the exact job.get tool exposed in the catalog) until complete. Export the final MP4 with the standard Cuttingfloor watermark unless the user explicitly asks for a paid release and has credits. Never try to bypass the watermark or credit gate. Use cuttingfloor_status to verify configuration; it does not spend credits. The Cuttingfloor account key stays server-side in Vercel and is never sent to Claude. Existing Voiceover Studio authentication and tools remain available. Only clone voices with the speaker\'s permission.',
       }, 200, requestedVersion));
     }
     if (method === 'notifications/initialized') return finish(new Response(null, { status: 202 }));
     if (method === 'ping') return finish(response(id, {}));
-    if (method === 'tools/list') return finish(response(id, { tools: toolsForRequest(request) }));
+    if (method === 'tools/list') return finish(response(id, { tools: await toolsForRequest(request) }));
     if (method === 'tools/call') {
       const name = body.params?.name;
       const args = body.params?.arguments || {};
