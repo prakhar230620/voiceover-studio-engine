@@ -398,9 +398,30 @@ async function callTool(name, args) {
         imported_count: imported.imported_count,
         failed_count: imported.failed_count,
         failures: imported.assets.filter(item => !item.imported),
-        workspace_instructions: 'Download the attached ZIP resource into your editing workspace, extract it, inspect manifest.json, then use the files under media/. Read ATTRIBUTION.txt before publishing. These are real binary files, not remote preview URLs.',
+        editor_handoff: successful.map(asset => ({
+          asset_id: asset.id,
+          provider: asset.provider,
+          media_type: asset.media_type,
+          media_url: asset.download_url,
+          file_name: asset.filename,
+          mime_type: asset.content_type,
+          license: asset.license,
+          creator: asset.creator,
+          attribution: asset.attribution,
+          expires_in_seconds: asset.expires_in_seconds || 900,
+        })),
+        workspace_instructions: 'Preferred InVideo workflow: for each editor_handoff item, call InVideo add_media with url=<the target InVideo project/page/timeline URL>, media_url=<item.media_url>, file_name=<item.file_name>, and mime_type=<item.mime_type>. InVideo will fetch the actual binary directly into its project media bin. Do this before the signed URL expires (15 minutes). If the connected editor cannot import URLs, download the attached ZIP resource, extract it, and use media/. Read ATTRIBUTION.txt and manifest.json before publishing. The URLs are direct private-storage signed file URLs, not preview pages.',
       }, null, 2) },
-      { type: 'resource_link', uri: bundle.download_url, name: bundle.filename, title: 'Download video media pack', description: 'ZIP containing actual selected image/video/audio files, manifest.json, and ATTRIBUTION.txt. Download and extract into your video editing workspace.', mimeType: 'application/zip', size: bundle.size_bytes },
+      ...successful.map(asset => ({
+        type: 'resource_link',
+        uri: asset.download_url,
+        name: asset.filename,
+        title: 'Import into video editor: ' + asset.filename,
+        description: asset.attribution + ' | License: ' + asset.license,
+        mimeType: asset.content_type,
+        size: asset.size_bytes,
+      })),
+      { type: 'resource_link', uri: bundle.download_url, name: bundle.filename, title: 'Download complete video media pack', description: 'ZIP containing actual selected image/video/audio files, manifest.json, and ATTRIBUTION.txt.', mimeType: 'application/zip', size: bundle.size_bytes },
     ] };
   }
   if (name === 'list_stock_assets') return textResult({ assets: await listStockAssets(args) });
