@@ -105,5 +105,5 @@ test('legacy Claude agent token still reaches the MCP tool handler with OAuth en
   });
   assert.equal(result.status, 200);
   assert.match(result.body.result.content[0].text, /Unknown tool/);
-  assert.notMatch(result.body.result.content[0].text, /Unauthorized/);
+  assert.doesNotMatch(result.body.result.content[0].text, /Unauthorized/);
 });
