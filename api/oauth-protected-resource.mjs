@@ -1,5 +1,5 @@
 import { withNodeHandler } from '../lib/vercel-node.mjs';
-import { getWorkOSProtectedResourceMetadata } from '../lib/mcp-auth.mjs';
+import { getSupabaseProtectedResourceMetadata } from '../lib/mcp-auth.mjs';
 
 export default withNodeHandler(async (request) => {
   if (request.method !== 'GET') {
@@ -9,14 +9,11 @@ export default withNodeHandler(async (request) => {
     });
   }
 
-  const metadata = getWorkOSProtectedResourceMetadata(request.url);
+  const metadata = getSupabaseProtectedResourceMetadata(request.url);
   if (!metadata) {
     return new Response(JSON.stringify({
       error: 'MCP OAuth is not configured.',
-      required_environment: [
-        'WORKOS_AUTHKIT_DOMAIN',
-        'VOICEOVER_MCP_ALLOWED_SUBJECTS',
-      ],
+      required_environment: ['SUPABASE_URL'],
     }), {
       status: 503,
       headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' },
