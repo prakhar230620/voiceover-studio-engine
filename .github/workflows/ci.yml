@@ -6,6 +6,7 @@ on:
       - main
       - fix/api-mcp-storage-hardening
       - feat/chatgpt-mcp-oauth
+      - feat/cuttingfloor-mcp-bridge
   pull_request:
     branches:
       - main
