@@ -39,6 +39,95 @@
     if (text !== undefined && text !== null) item.textContent = String(text);
     return item;
   }
+  function previewState(container, text) {
+    const state = node('div', 'stock-preview-state', text);
+    container.append(state);
+    return state;
+  }
+  function uniqueUrls(urls) {
+    return [...new Set((urls || []).filter((url) => typeof url === 'string' && /^https:\/\//i.test(url)))];
+  }
+  function renderImagePreview(container, item) {
+    const urls = uniqueUrls([item.preview_url, ...(item.preview_fallback_urls || [])]);
+    if (!urls.length) { previewState(container, 'Photo preview unavailable'); return; }
+    const image = node('img', 'stock-preview-image');
+    image.loading = 'lazy';
+    image.decoding = 'async';
+    image.alt = item.title || 'Stock image preview';
+    const state = previewState(container, 'Loading photo preview…');
+    let index = 0;
+    image.addEventListener('load', () => state.remove(), { once: false });
+    image.addEventListener('error', () => {
+      if (index < urls.length) {
+        image.src = urls[index++];
+      } else {
+        image.remove();
+        state.textContent = 'Photo preview unavailable · open Source to view';
+        state.classList.add('is-error');
+      }
+    });
+    container.append(image);
+    image.src = urls[index++];
+    if (item.source_url) {
+      const open = node('a', 'stock-preview-link', 'View photo ↗');
+      open.href = item.source_url; open.target = '_blank'; open.rel = 'noopener noreferrer';
+      container.append(open);
+    }
+  }
+  function renderAudioPreview(container, item) {
+    const sources = uniqueUrls([item.preview_url, ...(item.preview_fallback_urls || [])]);
+    if (!sources.length) { previewState(container, 'Audio preview unavailable'); return; }
+    const player = node('audio', 'stock-audio-preview');
+    player.controls = true;
+    player.preload = 'metadata';
+    player.setAttribute('aria-label', 'Play sound preview: ' + (item.title || 'Freesound audio'));
+    const state = previewState(container, 'Loading sound preview…');
+    let index = 0;
+    const nextSource = () => {
+      if (index >= sources.length) {
+        player.removeAttribute('src');
+        state.textContent = 'Audio preview could not be loaded · open Source to listen';
+        state.classList.add('is-error');
+        return;
+      }
+      player.src = sources[index++];
+      player.load();
+    };
+    const ready = () => state.remove();
+    player.addEventListener('loadedmetadata', ready);
+    player.addEventListener('canplay', ready);
+    player.addEventListener('error', nextSource);
+    container.append(player);
+    nextSource();
+  }
+  function renderVideoPreview(container, item) {
+    const sources = uniqueUrls([item.preview_media_url, ...(item.preview_media_fallback_urls || [])]);
+    if (!sources.length) { previewState(container, 'Video preview unavailable'); return; }
+    const video = node('video', 'stock-preview-video');
+    video.controls = true;
+    video.playsInline = true;
+    video.preload = 'metadata';
+    video.setAttribute('aria-label', 'Play video preview: ' + (item.title || 'Pixabay video'));
+    if (item.preview_url) video.poster = item.preview_url;
+    const state = previewState(container, 'Loading video preview…');
+    let index = 0;
+    const nextSource = () => {
+      if (index >= sources.length) {
+        video.removeAttribute('src');
+        state.textContent = 'Video preview could not be loaded · open Source to view';
+        state.classList.add('is-error');
+        return;
+      }
+      video.src = sources[index++];
+      video.load();
+    };
+    const ready = () => state.remove();
+    video.addEventListener('loadedmetadata', ready);
+    video.addEventListener('canplay', ready);
+    video.addEventListener('error', nextSource);
+    container.append(video);
+    nextSource();
+  }
   function renderSearch(items) {
     const target = $('stock-results');
     target.replaceChildren();
@@ -49,20 +138,9 @@
     items.forEach((item) => {
       const card = node('article', 'stock-card');
       const media = node('div', 'stock-card-media');
-      if (item.media_type === 'audio') {
-        const player = node('audio', 'stock-audio-preview');
-        player.controls = true; player.preload = 'none'; player.src = item.preview_url;
-        media.append(player);
-      } else if (item.preview_url) {
-        const image = node('img', 'stock-preview-image');
-        image.loading = 'lazy'; image.alt = item.title || 'Stock media preview'; image.src = item.preview_url;
-        media.append(image);
-        if (item.media_type === 'video' && item.preview_media_url) {
-          const play = node('a', 'stock-preview-link', 'Preview video');
-          play.href = item.preview_media_url; play.target = '_blank'; play.rel = 'noopener noreferrer';
-          media.append(play);
-        }
-      }
+      if (item.media_type === 'audio') renderAudioPreview(media, item);
+      else if (item.media_type === 'video') renderVideoPreview(media, item);
+      else if (item.media_type === 'image') renderImagePreview(media, item);
       const body = node('div', 'stock-card-body');
       body.append(node('h3', '', item.title || 'Untitled media'));
       body.append(node('p', 'stock-meta', 'By ' + (item.creator || 'Unknown creator') + ' · ' + item.provider));
