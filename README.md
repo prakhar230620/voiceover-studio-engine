@@ -42,6 +42,30 @@ Do not put a Fish Audio API key in `.env`, source files, browser code, or AI age
 
 All `/api/v1` routes except the initial `auth.check` exchange require a Bearer token. Use the admin token for the browser owner session and the agent token for external clients. The MCP endpoint requires a Bearer token and exposes a constrained voiceover tool set. For MCP JSON/base64 uploads, the reference-audio limit is 3 MiB to keep the encoded request under the Vercel Function body limit; the browser multipart uploader allows up to 4 MiB.
 
+### Optional ChatGPT MCP OAuth (WorkOS AuthKit)
+
+The existing Claude connector remains on its dedicated static agent Bearer token. ChatGPT can use OAuth without changing that Claude configuration. OAuth support is opt-in and only becomes active when `WORKOS_AUTHKIT_DOMAIN` is configured.
+
+This service stores voice profiles and generated jobs in one private Voiceover Studio account. For that reason, OAuth access is fail-closed: `VOICEOVER_MCP_ALLOWED_SUBJECTS` must contain the exact WorkOS user ID(s) allowed to operate the MCP tools. Do not leave this variable empty when enabling OAuth.
+
+Optional Vercel environment variables:
+
+- `WORKOS_AUTHKIT_DOMAIN`: the HTTPS AuthKit issuer domain shown in the WorkOS dashboard (for example, `https://your-project.authkit.app`).
+- `VOICEOVER_MCP_RESOURCE_URL`: exact registered MCP resource indicator: `https://voiceover-studio-engine-lilac.vercel.app/api/mcp`.
+- `VOICEOVER_MCP_ALLOWED_SUBJECTS`: comma-separated WorkOS user IDs (the `sub` claim) authorized to use this single-account service.
+
+After adding those variables and deploying the feature branch:
+
+1. In WorkOS, open Connect → Configuration and enable Client ID Metadata Documents (CIMD). Enable Dynamic Client Registration only as a compatibility fallback if needed.
+2. In WorkOS Connect, add the exact `VOICEOVER_MCP_RESOURCE_URL` above as a Resource Indicator.
+3. Create or identify the owner user in the WorkOS environment and copy that user's WorkOS ID into `VOICEOVER_MCP_ALLOWED_SUBJECTS`. Keep the allowlist restricted to the owner.
+4. Check `https://voiceover-studio-engine-lilac.vercel.app/.well-known/oauth-protected-resource`. It should return the MCP resource URL and the AuthKit issuer. The companion `/.well-known/oauth-authorization-server` endpoint proxies AuthKit discovery metadata.
+5. In ChatGPT Plugins → Add custom MCP server, use the existing `/api/mcp` URL and select OAuth authentication. Complete the WorkOS authorization prompt and install the plugin.
+
+The MCP endpoint accepts either the legacy `VOICEOVER_STUDIO_AGENT_TOKEN` (for Claude) or an AuthKit JWT whose signature, issuer, audience, expiry, and allowed subject are verified. Missing/invalid OAuth credentials return the MCP `mcp/www_authenticate` challenge needed to launch ChatGPT's account-linking UI.
+
+If `VOICEOVER_MCP_ALLOWED_ORIGINS` is explicitly set, include `https://chatgpt.com` alongside the existing Claude origins. The default origin list includes ChatGPT and Claude. Never add the WorkOS API key, AuthKit client secret, admin token, or agent token to source control or the ChatGPT description field.
+
 ## REST API
 
 Send JSON requests to `POST /api/v1` with an `action` field. Supported actions include:
