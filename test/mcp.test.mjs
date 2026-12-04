@@ -100,6 +100,8 @@ test('MCP lists voiceover and Supabase storage diagnostic tools for the agent', 
   assert.ok(names.includes('list_stock_assets'));
   assert.ok(names.includes('get_stock_asset_download_url'));
   assert.ok(names.includes('delete_stock_asset'));
+  assert.ok(names.includes('import_stock_media_batch'));
+  assert.ok(names.includes('prepare_video_media_pack'));
 });
 
 test('MCP carries a previously negotiated protocol version into tool responses', async () => {
