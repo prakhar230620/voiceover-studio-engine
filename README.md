@@ -170,3 +170,19 @@ For individual files, \`import_stock_media_batch\` returns one downloadable reso
 Limits: at most 12 selected assets per batch/pack, 45 MiB per imported item, and 48 MiB per ZIP pack to stay within the configured private bucket limit. Split larger projects into multiple packs. Freesound API imports are currently preview-quality files; original sound uploads are not silently substituted. Freesound API usage and each individual sound license must be respected. Pixabay and Freesound API keys remain server-side only.
 
 **Client workspace integration:** Voiceover Studio does not attempt to write to an AI's local filesystem. Instead, it returns direct signed file URLs. An editor connector such as InVideo can fetch those URLs into the project itself through its `add_media` action. For editors without URL-import support, the AI client must retrieve the returned resource link into its own execution environment and upload it using that editor's file-import action.
+
+
+## Canva-first editing workflow (ChatGPT and Claude)
+
+Voiceover Studio can transfer selected stock media directly into the connected user's Canva Uploads library. The AI does not need to download files to a laptop, phone, or local agent workspace.
+
+1. Connect the official Canva AI Connector in ChatGPT or Claude, and connect the Voiceover Studio MCP server. Canva's connector is user-authorized; Voiceover Studio does not store Canva account credentials.
+2. Search Pixabay/Freesound with \`search_stock_media\`, then import selected binaries with \`import_stock_media_batch\` (or \`prepare_video_media_pack\`). Every saved item gets an asset ID and SHA-256 manifest.
+3. For each selected item, call the connected Canva MCP \`create_upload_url\` tool to get a fresh one-time \`uploadUrl\`.
+4. Call Voiceover Studio MCP \`transfer_stock_assets_to_canva\` with matching \`{asset_id, upload_url}\` pairs. The server reads each verified file from private Supabase Storage and POSTs the raw bytes to Canva's one-time upload URL with \`Content-Type: application/octet-stream\`. The upload URL is accepted only over HTTPS from \`www.canva.com\`, DNS-checked, never logged, and never returned.
+5. The response contains Canva's media/resource IDs, filename, MIME type, checksum and attribution. Images and videos can then be placed into a Canva design with the Canva connector's \`read_design\` / \`edit_design\` transaction and \`insert_fill\` operation. Review the draft thumbnail and obtain user approval before committing the design. Audio is uploaded into Canva Uploads; the current Canva connector's design-edit operations do not expose a direct audio-track insertion operation, so add the selected audio from Uploads in Canva's video timeline.
+6. Keep source, creator, license and attribution metadata with the project. Freesound preview files are imported (not original uploads); Freesound API-use restrictions and each asset's own license remain applicable.
+
+Canva's connector is available for ChatGPT and Claude. The connector must be connected separately in each assistant. The transfer tool uses Canva's one-time upload URL, so no Canva API key or OAuth secret is added to Voiceover Studio's Vercel environment.
+
+Security/limits: transfer accepts 1–12 items per call; each Voiceover Studio stock item is capped at 45 MiB and SHA-256 is verified before transfer. The upload URL host must be exactly \`www.canva.com\`, HTTPS, and publicly resolved. Canva upload URLs are single-use and short-lived; request a fresh URL after any failed/expired attempt.
