@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { stockAssetFilename, stockAssetContentDisposition, parseStockByteRange, createStockZipArchive, searchStockMedia } from '../lib/stock-media.mjs';
+import { stockAssetFilename, stockAssetContentDisposition, parseStockByteRange, createStockZipArchive, importStockAssetsBatch, createStockMediaBundle, searchStockMedia } from '../lib/stock-media.mjs';
 
 test('stock filenames are reduced to safe download names', () => {
   assert.equal(stockAssetFilename({ filename: '../../bad name.mp4' }), '.._.._bad_name.mp4');
@@ -54,4 +54,13 @@ test('stock ZIP builder normalizes unsafe archive paths', () => {
   const zip = createStockZipArchive([{ name: '../../evil.mp4', data: Buffer.from('media') }]);
   assert.equal(zip.includes(Buffer.from('evil.mp4')), true);
   assert.equal(zip.includes(Buffer.from('../../evil.mp4')), false);
+});
+
+test('batch import requires between one and twelve selected assets', async () => {
+  await assert.rejects(importStockAssetsBatch({ items: [] }), /between 1 and 12/);
+  await assert.rejects(importStockAssetsBatch({ items: new Array(13).fill({ provider: 'pixabay', media_type: 'image', asset_id: '123' }) }), /between 1 and 12/);
+});
+test('media pack requires one to twelve saved asset IDs', async () => {
+  await assert.rejects(createStockMediaBundle({ asset_ids: [] }), /between 1 and 12/);
+  await assert.rejects(createStockMediaBundle({ asset_ids: ['a', 'a'] }), /not contain duplicates/);
 });
