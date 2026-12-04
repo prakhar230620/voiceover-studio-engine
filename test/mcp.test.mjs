@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
+import { resetCuttingfloorCacheForTests } from '../lib/cuttingfloor.mjs';
+
 import { Readable, Writable } from 'node:stream';
 
 process.env.VOICEOVER_STUDIO_ADMIN_TOKEN = 'owner-test-token-12345678901234567890';
@@ -8,6 +10,8 @@ process.env.VOICEOVER_STUDIO_AGENT_TOKEN = 'agent-test-token-1234567890123456789
 delete process.env.SUPABASE_URL;
 delete process.env.SUPABASE_SECRET_KEY;
 delete process.env.SUPABASE_SERVICE_ROLE_KEY;
+delete process.env.CUTTINGFLOOR_API_KEY;
+delete process.env.CUTTINGFLOOR_SYNC_API_KEY;
 
 const { default: handler } = await import('../api/mcp.mjs');
 
@@ -103,6 +107,7 @@ test('MCP lists voiceover and Supabase storage diagnostic tools for the agent', 
   assert.ok(names.includes('import_stock_media_batch'));
   assert.ok(names.includes('prepare_video_media_pack'));
   assert.ok(names.includes('transfer_stock_assets_to_canva'));
+  assert.ok(names.includes('cuttingfloor_status'));
 });
 
 test('MCP carries a previously negotiated protocol version into tool responses', async () => {
@@ -113,4 +118,81 @@ test('MCP carries a previously negotiated protocol version into tool responses',
   });
   assert.equal(result.status, 200);
   assert.equal(result.headers['mcp-protocol-version'], '2025-06-18');
+});
+
+test('MCP routes namespaced Cuttingfloor tools through the same authenticated connector', async () => {
+  const previousFetch = globalThis.fetch;
+  const previousKey = process.env.CUTTINGFLOOR_API_KEY;
+  process.env.CUTTINGFLOOR_API_KEY = 'cf_test_account_key_123456789';
+  resetCuttingfloorCacheForTests();
+
+  const listing = {
+    tools: [{
+      name: 'timeline.create',
+      title: 'Create timeline',
+      description: 'Create a blank video timeline.',
+      path: '/v1/timeline.create',
+    }],
+  };
+  const openapi = {
+    components: {
+      schemas: {
+        timeline_create_args: {
+          type: 'object',
+          properties: { name: { type: 'string' } },
+          required: ['name'],
+          additionalProperties: false,
+        },
+      },
+    },
+    paths: {
+      '/v1/timeline.create': {
+        post: {
+          requestBody: {
+            content: { 'application/json': { schema: { $ref: '#/components/schemas/timeline_create_args' } } },
+          },
+        },
+      },
+    },
+  };
+
+  const calls = [];
+  globalThis.fetch = async (url, init = {}) => {
+    const target = String(url);
+    calls.push({ target, init });
+    if (target.endsWith('/v1/tools')) return new Response(JSON.stringify(listing), { status: 200 });
+    if (target.endsWith('/openapi.json')) return new Response(JSON.stringify(openapi), { status: 200 });
+    if (target.endsWith('/v1/timeline.create')) {
+      return new Response(JSON.stringify({ timeline_id: 'tl_mcp_bridge_test' }), { status: 200 });
+    }
+    throw new Error(`Unexpected Cuttingfloor URL: ${target}`);
+  };
+
+  try {
+    const list = await requestMcp({
+      token: process.env.VOICEOVER_STUDIO_AGENT_TOKEN,
+      body: { jsonrpc: '2.0', id: 6, method: 'tools/list', params: {} },
+    });
+    assert.equal(list.status, 200);
+    assert.ok(list.body.result.tools.some((item) => item.name === 'list_voices'));
+    assert.ok(list.body.result.tools.some((item) => item.name === 'cuttingfloor__timeline_create'));
+
+    const call = await requestMcp({
+      token: process.env.VOICEOVER_STUDIO_AGENT_TOKEN,
+      body: {
+        jsonrpc: '2.0', id: 7, method: 'tools/call',
+        params: { name: 'cuttingfloor__timeline_create', arguments: { name: 'MCP bridge smoke test' } },
+      },
+    });
+    assert.equal(call.status, 200);
+    assert.match(call.body.result.content[0].text, /tl_mcp_bridge_test/);
+    const upstream = calls.find((item) => item.target.endsWith('/v1/timeline.create'));
+    assert.ok(upstream);
+    assert.equal(upstream.init.headers.Authorization, 'Bearer cf_test_account_key_123456789');
+  } finally {
+    globalThis.fetch = previousFetch;
+    if (previousKey === undefined) delete process.env.CUTTINGFLOOR_API_KEY;
+    else process.env.CUTTINGFLOOR_API_KEY = previousKey;
+    resetCuttingfloorCacheForTests();
+  }
 });
