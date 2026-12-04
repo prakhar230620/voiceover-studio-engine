@@ -302,6 +302,13 @@ async function handler(request) {
     return finish(rpcError(null, -32600, 'JSON-RPC id must be a string, number, or null.'));
   }
 
+  responseProtocolVersion = method === 'initialize'
+    ? (body.params?.protocolVersion || '2025-11-25')
+    : (request.headers.get('MCP-Protocol-Version') || '2025-11-25');
+  if (!['2025-03-26', '2025-06-18', '2025-11-25'].includes(responseProtocolVersion)) {
+    return finish(rpcError(id, -32602, `Unsupported MCP protocol version: ${String(responseProtocolVersion)}`));
+  }
+
   const workOSConfig = getWorkOSMcpConfig(request.url);
   const publicDiscoveryMethod = Boolean(workOSConfig) &&
     ['initialize', 'notifications/initialized', 'ping', 'tools/list'].includes(method);
@@ -329,12 +336,6 @@ async function handler(request) {
     }
   }
 
-  responseProtocolVersion = method === 'initialize'
-    ? (body.params?.protocolVersion || '2025-11-25')
-    : (request.headers.get('MCP-Protocol-Version') || '2025-11-25');
-  if (!['2025-03-26', '2025-06-18', '2025-11-25'].includes(responseProtocolVersion)) {
-    return finish(rpcError(id, -32602, `Unsupported MCP protocol version: ${String(responseProtocolVersion)}`));
-  }
   try {
     if (method === 'initialize') {
       const requestedVersion = responseProtocolVersion;
