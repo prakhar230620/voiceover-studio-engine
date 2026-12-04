@@ -6,7 +6,7 @@ import {
   getGeneration, testFishConnection, testStorageConnection,
 } from '../lib/core.mjs';
 import { downloadVideoFromUrl, getVideoDownloadUrl } from '../lib/video.mjs';
-import { searchStockMedia, importStockAsset, importStockAssetsBatch, createStockMediaBundle, listStockAssets, getStockAssetDownloadUrl, deleteStockAsset } from '../lib/stock-media.mjs';
+import { searchStockMedia, importStockAsset, importStockAssetsBatch, createStockMediaBundle, transferStockAssetsToCanva, listStockAssets, getStockAssetDownloadUrl, deleteStockAsset } from '../lib/stock-media.mjs';
 import { getSupabaseMcpConfig, MCP_OAUTH_SCOPES, verifySupabaseAccessToken } from '../lib/mcp-auth.mjs';
 
 export function audioResourceResult(job) {
@@ -175,6 +175,25 @@ const tools = [
           }
         },
         include_zip: { type: 'boolean', description: 'Also create a ZIP archive with media/, manifest.json and ATTRIBUTION.txt. Optional; default false. ZIP is capped at 48 MiB. Direct editor_handoff and per-file resource links work without it.' },
+      }, additionalProperties: false
+    }
+  },
+  {
+    name: 'transfer_stock_assets_to_canva',
+    description: 'CANVA MEDIA LIBRARY HANDOFF: Upload actual verified image, video, and audio binaries from this private Voiceover Studio library directly into the connected user\'s Canva Uploads library. First call Canva MCP create_upload_url once per selected file; then pass each returned uploadUrl with its matching Voiceover Studio asset_id here. This server streams the actual bytes to Canva as application/octet-stream, validates the Canva upload host, verifies SHA-256, and returns Canva media/resource IDs. No browser download, local file, manual re-upload, or Canva API key is needed. After transfer, use Canva read_design/edit_design to place images/videos in a design; audio appears in Canva Uploads and can be added to the video timeline.',
+    inputSchema: {
+      type: 'object', required: ['items'],
+      properties: {
+        items: {
+          type: 'array', minItems: 1, maxItems: 12,
+          items: {
+            type: 'object', required: ['asset_id', 'upload_url'],
+            properties: {
+              asset_id: { type: 'string', minLength: 36, maxLength: 80 },
+              upload_url: { type: 'string', minLength: 20, maxLength: 8192, format: 'uri', description: 'One-time HTTPS uploadUrl returned by Canva MCP create_upload_url; do not reuse it.' }
+            }, additionalProperties: false
+          }
+        }
       }, additionalProperties: false
     }
   },
@@ -436,6 +455,17 @@ async function callTool(name, args) {
         size: bundle.size_bytes,
       }] : []),
     ] };
+  }
+  if (name === 'transfer_stock_assets_to_canva') {
+    const result = await transferStockAssetsToCanva(args);
+    return textResult({
+      ...result,
+      next_steps: [
+        'In Canva, use the canva_result media/resource IDs returned for each transferred file.',
+        'For a design, call Canva read_design with open_transaction=true, then Canva edit_design using insert_fill for image/video assets and preview the changes before committing.',
+        'Audio assets are stored in Canva Uploads and can be selected from the Uploads panel in the video editor timeline.',
+      ],
+    }, result.failed_count > 0 && result.transferred_count === 0);
   }
   if (name === 'list_stock_assets') return textResult({ assets: await listStockAssets(args) });
   if (name === 'get_stock_asset_download_url') {
