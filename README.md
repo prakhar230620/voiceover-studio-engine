@@ -49,7 +49,7 @@ The dashboard adds a Stock Library for Pixabay images/videos and Freesound audio
 
 Pixabay API search is available for images and videos. Image imports use the best returned rendition available to the account (full-HD only if returned by Pixabay; otherwise large/web format). Video imports use the 1080p medium rendition when available. Each imported file is capped at 45 MiB. Pixabay asks API users to show the source and cache search requests for 24 hours.
 
-Freesound API access is free for non-commercial use only. This integration uses the API key for search and HQ previews; downloading an original uploaded sound requires Freesound OAuth2, so the current import stores the available preview rather than claiming it is the original file. Keep attribution and follow the individual sound license (for example CC0, CC BY or CC BY-NC). Stop using the Freesound API in a commercial/monetized workflow until FreESound/UPF has granted the relevant commercial API permission.
+Freesound API access is free for non-commercial use only. This integration uses the API key for search and HQ previews; downloading an original uploaded sound requires Freesound OAuth2, so the current import stores the available preview rather than claiming it is the original file. Keep attribution and follow the individual sound license (for example CC0, CC BY or CC BY-NC). Stop using the Freesound API in a commercial/monetized workflow until Freesound/UPF has granted the relevant commercial API permission.
 
 ## Authentication
 
