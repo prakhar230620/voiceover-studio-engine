@@ -6,6 +6,7 @@ import {
   getGeneration, testFishConnection, testStorageConnection,
 } from '../lib/core.mjs';
 import { downloadVideoFromUrl, getVideoDownloadUrl } from '../lib/video.mjs';
+import { getWorkOSMcpConfig, MCP_OAUTH_SCOPES, verifyWorkOSAccessToken } from '../lib/mcp-auth.mjs';
 
 export function audioResourceResult(job) {
   const filename = `voiceover-${job.id}.mp3`;
@@ -118,9 +119,9 @@ const tools = [
   },
 ];
 
-function response(id, result, status = 200, protocolVersion = '2025-11-25') {
+function response(id, result, status = 200, protocolVersion = '2025-11-25', extraHeaders = {}) {
   return new Response(JSON.stringify({ jsonrpc: '2.0', id, result }), {
-    status, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'MCP-Protocol-Version': protocolVersion },
+    status, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'MCP-Protocol-Version': protocolVersion, ...extraHeaders },
   });
 }
 function rpcError(id, code, message, status = 400) {
@@ -129,7 +130,7 @@ function rpcError(id, code, message, status = 400) {
   });
 }
 
-const DEFAULT_ALLOWED_ORIGINS = ['https://claude.ai', 'https://www.claude.ai', 'https://console.anthropic.com'];
+const DEFAULT_ALLOWED_ORIGINS = ['https://claude.ai', 'https://www.claude.ai', 'https://console.anthropic.com', 'https://chatgpt.com'];
 function isAllowedOrigin(origin) {
   if (!origin) return true; // Native MCP clients commonly omit Origin.
   if (origin === 'null') return false;
@@ -153,6 +154,40 @@ function withOrigin(response, origin) {
 }
 function textResult(value, isError = false) {
   return { content: [{ type: 'text', text: typeof value === 'string' ? value : JSON.stringify(value, null, 2) }], ...(isError ? { isError: true } : {}) };
+}
+
+function getBearerToken(request) {
+  return request.headers.get('authorization')?.match(/^Bearer\\s+(.+)$/i)?.[1]?.trim() || '';
+}
+
+async function authorizeMcpCall(request) {
+  if (isAuthorized(request, 'agent')) return { ok: true, authType: 'legacy-agent-token' };
+  const token = getBearerToken(request);
+  if (!token) return { ok: false, reason: 'missing_token' };
+  const result = await verifyWorkOSAccessToken(token, request.url);
+  return result.ok ? { ...result, authType: 'workos-oauth' } : result;
+}
+
+function getOAuthChallenge(request) {
+  const metadataUrl = new URL('/.well-known/oauth-protected-resource', request.url).href;
+  return `Bearer resource_metadata="${metadataUrl}", error="insufficient_scope", error_description="Sign in to Voiceover Studio to continue"`;
+}
+
+function authenticationRequiredResult(challenge) {
+  return {
+    content: [{ type: 'text', text: 'Authentication required. Connect your Voiceover Studio account, then retry this tool.' }],
+    isError: true,
+    _meta: { 'mcp/www_authenticate': [challenge] },
+  };
+}
+
+function toolsForRequest(request) {
+  if (!getWorkOSMcpConfig(request.url)) return tools;
+  const securitySchemes = [{ type: 'oauth2', scopes: [...MCP_OAUTH_SCOPES] }];
+  return tools.map((tool) => ({
+    ...tool,
+    _meta: { ...(tool._meta || {}), securitySchemes },
+  }));
 }
 
 async function callTool(name, args) {
@@ -241,7 +276,6 @@ async function handler(request) {
     return finish(new Response(null, { status: 204 }));
   }
   if (request.method !== 'POST') return finish(rpcError(null, -32600, 'Use POST for MCP Streamable HTTP requests.', 405));
-  if (!isAuthorized(request, 'agent')) return finish(rpcError(null, -32001, 'Unauthorized. Supply a Voiceover Studio agent token as a Bearer token.', 401));
   const contentType = request.headers.get('content-type') || '';
   if (!contentType.toLowerCase().includes('application/json')) return finish(rpcError(null, -32600, 'Content-Type must be application/json.', 415));
   const accept = request.headers.get('accept') || 'application/json';
@@ -267,6 +301,34 @@ async function handler(request) {
   if (id !== null && typeof id !== 'string' && typeof id !== 'number') {
     return finish(rpcError(null, -32600, 'JSON-RPC id must be a string, number, or null.'));
   }
+
+  const workOSConfig = getWorkOSMcpConfig(request.url);
+  const publicDiscoveryMethod = Boolean(workOSConfig) &&
+    ['initialize', 'notifications/initialized', 'ping', 'tools/list'].includes(method);
+
+  if (!publicDiscoveryMethod) {
+    if (method === 'tools/call' && workOSConfig) {
+      const auth = await authorizeMcpCall(request);
+      if (!auth.ok) {
+        if (auth.reason === 'missing_token' || auth.reason === 'invalid_token') {
+          const challenge = getOAuthChallenge(request);
+          return finish(response(id, authenticationRequiredResult(challenge), 200, responseProtocolVersion, {
+            'WWW-Authenticate': challenge,
+          }));
+        }
+
+        const message = auth.reason === 'subject_not_allowed'
+          ? 'This Voiceover Studio account is not authorized for this MCP server.'
+          : auth.reason === 'subject_allowlist_not_configured'
+            ? 'MCP OAuth is not ready: configure VOICEOVER_MCP_ALLOWED_SUBJECTS with the owner WorkOS user ID.'
+            : 'Unauthorized. A valid Voiceover Studio agent token or approved WorkOS account is required.';
+        return finish(response(id, { content: [{ type: 'text', text: message }], isError: true }));
+      }
+    } else if (!isAuthorized(request, 'agent')) {
+      return finish(rpcError(id, -32001, 'Unauthorized. Supply a Voiceover Studio agent token as a Bearer token.', 401));
+    }
+  }
+
   responseProtocolVersion = method === 'initialize'
     ? (body.params?.protocolVersion || '2025-11-25')
     : (request.headers.get('MCP-Protocol-Version') || '2025-11-25');
@@ -285,7 +347,7 @@ async function handler(request) {
     }
     if (method === 'notifications/initialized') return finish(new Response(null, { status: 202 }));
     if (method === 'ping') return finish(response(id, {}));
-    if (method === 'tools/list') return finish(response(id, { tools }));
+    if (method === 'tools/list') return finish(response(id, { tools: toolsForRequest(request) }));
     if (method === 'tools/call') {
       const name = body.params?.name;
       const args = body.params?.arguments || {};
