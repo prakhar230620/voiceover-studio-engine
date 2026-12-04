@@ -157,7 +157,7 @@ function textResult(value, isError = false) {
 }
 
 function getBearerToken(request) {
-  return request.headers.get('authorization')?.match(/^Bearer\\s+(.+)$/i)?.[1]?.trim() || '';
+  return request.headers.get('authorization')?.match(/^Bearer\s+(.+)$/i)?.[1]?.trim() || '';
 }
 
 async function authorizeMcpCall(request) {
