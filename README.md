@@ -11,7 +11,9 @@ A private, Fish Audio-powered voiceover service with a browser studio, an authen
 - Store source recordings, metadata, generated sections, and final audio in a private Supabase Storage bucket. Existing Vercel Blob objects are read as a migration fallback and copied into Supabase on first read when both providers are configured.
 - Issue short-lived signed download URLs for completed MP3 files and return them to MCP clients as downloadable audio resource links.
 - Delete generated jobs from the owner dashboard, including their stored MP3 chunks and generation metadata.
-- Import directly downloadable public HTTPS video files into private Supabase Storage through the MCP agent, then return a short-lived signed media link/resource so Claude does not need the user to download and re-upload the file.
+- Import directly downloadable public HTTPS video files into private Supabase Storage through the MCP agent, then return a short-lived signed media link/resource so an agent does not need the user to download and re-upload the file.
+- Search Pixabay images/videos and Freesound sound effects from the authenticated dashboard, REST API and MCP tools; import selected media into private Supabase Storage with SHA-256 integrity metadata, license and creator attribution.
+- Cache Pixabay and Freesound search responses for 24 hours, and issue signed 15-minute binary download links for imported assets so ChatGPT can retrieve the actual file rather than only a preview URL.
 - Provide an authenticated browser dashboard, REST endpoint (`/api/v1`), and MCP Streamable HTTP endpoint (`/api/mcp`).
 
 ## Providers and deployment
@@ -35,8 +37,19 @@ Configure these app variables in all required Vercel environments. Supabase cred
 - `SUPABASE_URL`: URL of the dedicated `Voiceover Studio` project in the `Loryxi` Supabase organization (`fnnoefcdfkyumbmubfwx`).
 - `SUPABASE_SECRET_KEY`: Supabase server secret key (preferred), or `SUPABASE_SERVICE_ROLE_KEY` for legacy service-role keys. Never expose this value to browser code or Claude configuration.
 - `SUPABASE_STORAGE_BUCKET`: `voiceover-private` (optional; this is the default).
+- `PIXABAY_API_KEY`: Pixabay API key for image and video search (server-only).
+- `FREESOUND_API_KEY`: Freesound API key for sound search and HQ MP3/OGG previews (server-only).
+- `VOICEOVER_PUBLIC_BASE_URL`: optional public Voiceover Studio origin used when generating signed stock-media download links.
 
 Do not put a Fish Audio API key in `.env`, source files, browser code, or AI agent configuration. The server obtains the provider token at runtime using `@vercel/connect`.
+
+## Stock media providers
+
+The dashboard adds a Stock Library for Pixabay images/videos and Freesound audio. API keys are read only by server-side Vercel Functions and are never sent to browser JavaScript. Search results are cached in private Supabase Storage for 24 hours. Imported files are stored under the private `voiceover/v2/stock/assets/` namespace with a manifest containing source URL, creator, license, attribution, MIME type, byte size and SHA-256 checksum. Signed binary download links expire after 15 minutes.
+
+Pixabay API search is available for images and videos. Image imports use the best returned rendition available to the account (full-HD only if returned by Pixabay; otherwise large/web format). Video imports use the 1080p medium rendition when available. Each imported file is capped at 45 MiB. Pixabay asks API users to show the source and cache search requests for 24 hours.
+
+Freesound API access is free for non-commercial use only. This integration uses the API key for search and HQ previews; downloading an original uploaded sound requires Freesound OAuth2, so the current import stores the available preview rather than claiming it is the original file. Keep attribution and follow the individual sound license (for example CC0, CC BY or CC BY-NC). Stop using the Freesound API in a commercial/monetized workflow until FreESound/UPF has granted the relevant commercial API permission.
 
 ## Authentication
 
