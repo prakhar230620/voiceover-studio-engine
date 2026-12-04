@@ -127,7 +127,7 @@ const tools = [
   },
   {
     name: 'import_stock_media',
-    description: 'Import one selected Pixabay image/video or Freesound sound preview into private Supabase Storage. Records creator, source URL, license, attribution, checksum and file metadata; returns a 15-minute signed direct-download resource link. Freesound original-quality downloads require a separate Freesound OAuth2 authorization; this tool imports its high-quality preview.',
+    description: 'Import one selected Pixabay image/video or Freesound sound preview into private Supabase Storage. Records creator, source URL, license, attribution, checksum and file metadata, then returns a 15-minute signed binary resource_link that an MCP client can download into its own available workspace. This is an actual media file, not just a source page. Freesound returns its available preview rendition.',
     inputSchema: {
       type: 'object', required: ['provider', 'media_type', 'asset_id'],
       properties: {
@@ -200,7 +200,7 @@ const tools = [
   },
   {
     name: 'delete_stock_asset',
-    description: 'Permanently delete one owner-selected stock asset and its metadata from the private Stock Library.',
+    description: 'Permanently delete one owner-selected stock asset or generated ZIP media pack and its metadata from the private Stock Library.',
     inputSchema: {
       type: 'object', required: ['asset_id'],
       properties: { asset_id: { type: 'string', minLength: 36, maxLength: 36 } },
