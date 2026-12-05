@@ -9,6 +9,7 @@ import { downloadVideoFromUrl, getVideoDownloadUrl } from '../lib/video.mjs';
 import { searchStockMedia, importStockAsset, importStockAssetsBatch, createStockMediaBundle, transferStockAssetsToCanva, listStockAssets, getStockAssetDownloadUrl, deleteStockAsset } from '../lib/stock-media.mjs';
 import { getSupabaseMcpConfig, MCP_OAUTH_SCOPES, verifySupabaseAccessToken } from '../lib/mcp-auth.mjs';
 import { callCuttingfloorTool, getCuttingfloorStatus, getCuttingfloorTools, isCuttingfloorTool } from '../lib/cuttingfloor.mjs';
+import { callFablecutTool, getFablecutStatus, getFablecutTools, isFablecutTool } from '../lib/fablecut.mjs';
 
 export function audioResourceResult(job) {
   const filename = `voiceover-${job.id}.mp3`;
@@ -243,6 +244,11 @@ const tools = [
     description: 'Check whether the server-side Cuttingfloor account key is configured, verify account access through the read-only credits endpoint, and report the available Cuttingfloor tool count. Never ask the user to paste the API key into chat.',
     inputSchema: { type: 'object', properties: {}, additionalProperties: false },
   },
+  {
+    name: 'fablecut_status',
+    description: 'Check whether FableCut Studio is connected through the Voiceover Studio server and whether its mobile browser relay link is configured. Read-only; does not edit a project.',
+    inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+  },
 ];
 
 function response(id, result, status = 200, protocolVersion = '2025-11-25', extraHeaders = {}) {
@@ -308,8 +314,8 @@ function authenticationRequiredResult(challenge) {
 }
 
 async function toolsForRequest(request) {
-  const cuttingfloorTools = await getCuttingfloorTools();
-  const availableTools = [...tools, ...cuttingfloorTools];
+  const [cuttingfloorTools, fablecutTools] = await Promise.all([getCuttingfloorTools(), getFablecutTools()]);
+  const availableTools = [...tools, ...cuttingfloorTools, ...fablecutTools];
   if (!getSupabaseMcpConfig(request.url)) return availableTools;
   const securitySchemes = [{ type: 'oauth2', scopes: [...MCP_OAUTH_SCOPES] }];
   return availableTools.map((tool) => ({
@@ -324,6 +330,11 @@ async function callTool(name, args) {
     if (Object.keys(args).length) throw new Error('cuttingfloor_status does not accept arguments.');
     return textResult(await getCuttingfloorStatus());
   }
+  if (name === 'fablecut_status') {
+    if (Object.keys(args).length) throw new Error('fablecut_status does not accept arguments.');
+    return textResult(getFablecutStatus());
+  }
+  if (isFablecutTool(name)) return callFablecutTool(name, args);
   if (isCuttingfloorTool(name)) return callCuttingfloorTool(name, args);
   if (name === 'list_voices') {
     if (Object.keys(args).length) throw new Error('list_voices does not accept arguments.');
@@ -576,7 +587,7 @@ async function handler(request) {
         protocolVersion: requestedVersion,
         capabilities: { tools: {} },
         serverInfo: { name: 'voiceover-studio-engine', version: '1.0.0' },
-        instructions: 'Voiceover Studio + Cuttingfloor are available through this one MCP connector. For voiceovers: call list_voices, generate_voiceover, process_generation repeatedly until completed, then get_download_url. Use the returned signed audio URL/resource link as a source URL for Cuttingfloor media.import; do not ask the user to download and re-upload it. For stock media: use search_stock_media, import_stock_media_batch or prepare_video_media_pack, then import the returned signed media URLs into Cuttingfloor. For video editing, use the tools prefixed cuttingfloor__: first import user footage/media, then analyze it (transcript, scenes, beats/faces as relevant), create a timeline with the target aspect ratio and FPS, add and edit clips, captions, titles, graphics, transitions, voiceover, music and sound effects. Cuttingfloor timelines are immutable: keep and use the newest timeline_id returned after each edit. Inspect previews and run available QA/check tools; fix problems before export. Long-running operations return a job_id; poll with cuttingfloor__job_get (or the exact job.get tool exposed in the catalog) until complete. Export the final MP4 with the standard Cuttingfloor watermark unless the user explicitly asks for a paid release and has credits. Never try to bypass the watermark or credit gate. Use cuttingfloor_status to verify configuration; it does not spend credits. The Cuttingfloor account key stays server-side in Vercel and is never sent to Claude. Existing Voiceover Studio authentication and tools remain available. Only clone voices with the speaker\'s permission.',
+        instructions: 'Voiceover Studio, Cuttingfloor and FableCut Studio are available through this one MCP connector. For voiceovers: call list_voices, generate_voiceover, process_generation repeatedly until completed, then get_download_url. Use the returned signed audio URL/resource link as a source URL for Cuttingfloor media.import; do not ask the user to download and re-upload it. For stock media: use search_stock_media, import_stock_media_batch or prepare_video_media_pack, then import the returned signed media URLs into Cuttingfloor. For video editing, use the tools prefixed cuttingfloor__: first import user footage/media, then analyze it (transcript, scenes, beats/faces as relevant), create a timeline with the target aspect ratio and FPS, add and edit clips, captions, titles, graphics, transitions, voiceover, music and sound effects. Cuttingfloor timelines are immutable: keep and use the newest timeline_id returned after each edit. Inspect previews and run available QA/check tools; fix problems before export. Long-running operations return a job_id; poll with cuttingfloor__job_get (or the exact job.get tool exposed in the catalog) until complete. Export the final MP4 with the standard Cuttingfloor watermark unless the user explicitly asks for a paid release and has credits. Never try to bypass the watermark or credit gate. Use cuttingfloor_status to verify configuration; it does not spend credits. The Cuttingfloor account key stays server-side in Vercel and is never sent to Claude. For FableCut, call fablecut_status first. The FableCut Studio private relay link is stored server-side as FABLECUT_MCP_URL; the user must keep the FableCut Studio tab open on their phone while editing. Use tools prefixed fablecut__: check fablecut_status, then fablecut_projects to inspect/open a project, fablecut_get_project for the compact timeline, fablecut_patch_project for precise edits, fablecut_frame for visual QA and fablecut_export for browser export. Do not claim the browser relay is connected unless the FableCut status tool confirms it. Existing Voiceover Studio authentication and tools remain available. Only clone voices with the speaker\'s permission.',
       }, 200, requestedVersion));
     }
     if (method === 'notifications/initialized') return finish(new Response(null, { status: 202 }));
