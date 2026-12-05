@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 
 import { audioContentDisposition, parseByteRange, sliceReadableStream } from '../api/download.mjs';
 import { resolvePublicDownloadBase } from '../lib/core.mjs';
-import { resolvePublicDownloadBase } from '../lib/core.mjs';
 
 test('generated MP3 defaults to attachment download', () => {
   assert.equal(
@@ -65,12 +64,4 @@ test('MCP download links accept an explicit public base URL override', () => {
     VERCEL_URL: 'preview.vercel.app',
     VOICEOVER_PUBLIC_BASE_URL: 'https://media.example.com/path',
   }), 'https://media.example.com');
-});
-
-test('MCP download links use the public production host from protected Preview deployments', () => {
-  assert.equal(resolvePublicDownloadBase({ VERCEL_ENV: 'preview', VERCEL_URL: 'preview.vercel.app', VERCEL_PROJECT_PRODUCTION_URL: 'voiceover-studio-engine-lilac.vercel.app' }), 'https://voiceover-studio-engine-lilac.vercel.app');
-});
-
-test('MCP download links accept an explicit public base URL override', () => {
-  assert.equal(resolvePublicDownloadBase({ VERCEL_ENV: 'preview', VERCEL_URL: 'preview.vercel.app', VOICEOVER_PUBLIC_BASE_URL: 'https://media.example.com/path' }), 'https://media.example.com');
 });
