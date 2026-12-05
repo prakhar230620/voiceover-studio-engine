@@ -6,6 +6,9 @@ import {
   getGeneration, testFishConnection, testStorageConnection,
 } from '../lib/core.mjs';
 import { downloadVideoFromUrl, getVideoDownloadUrl } from '../lib/video.mjs';
+import { searchStockMedia, importStockAsset, importStockAssetsBatch, createStockMediaBundle, transferStockAssetsToCanva, listStockAssets, getStockAssetDownloadUrl, deleteStockAsset } from '../lib/stock-media.mjs';
+import { getSupabaseMcpConfig, MCP_OAUTH_SCOPES, verifySupabaseAccessToken } from '../lib/mcp-auth.mjs';
+import { callCuttingfloorTool, getCuttingfloorStatus, getCuttingfloorTools, isCuttingfloorTool } from '../lib/cuttingfloor.mjs';
 
 export function audioResourceResult(job) {
   const filename = `voiceover-${job.id}.mp3`;
@@ -107,6 +110,125 @@ const tools = [
     },
   },
   {
+    name: 'search_stock_media',
+    description: 'Search Pixabay images/videos or Freesound audio. Returns preview URLs, creator, source page, license, dimensions/duration, and stable provider asset IDs. Search results are cached for 24 hours.',
+    inputSchema: {
+      type: 'object', required: ['provider', 'media_type', 'query'],
+      properties: {
+        provider: { type: 'string', enum: ['pixabay', 'freesound'] },
+        media_type: { type: 'string', enum: ['image', 'video', 'audio'] },
+        query: { type: 'string', minLength: 2, maxLength: 100 },
+        page: { type: 'integer', minimum: 1, maximum: 100 },
+        per_page: { type: 'integer', minimum: 3, maximum: 50 },
+        order: { type: 'string', enum: ['popular', 'latest'] },
+        category: { type: 'string', maxLength: 40 },
+        orientation: { type: 'string', enum: ['horizontal', 'vertical'] }
+      }, additionalProperties: false
+    }
+  },
+  {
+    name: 'import_stock_media',
+    description: 'Import one selected Pixabay image/video or Freesound sound preview into private Supabase Storage. Records creator, source URL, license, attribution, checksum and file metadata, then returns a 15-minute signed binary resource_link that an MCP client can download into its own available workspace. This is an actual media file, not just a source page. Freesound returns its available preview rendition.',
+    inputSchema: {
+      type: 'object', required: ['provider', 'media_type', 'asset_id'],
+      properties: {
+        provider: { type: 'string', enum: ['pixabay', 'freesound'] },
+        media_type: { type: 'string', enum: ['image', 'video', 'audio'] },
+        asset_id: { type: 'string', minLength: 1, maxLength: 80 }
+      }, additionalProperties: false
+    }
+  },
+  {
+    name: 'import_stock_media_batch',
+    description: 'AGENT MEDIA TOOL: Import 1–12 selected Pixabay images/videos or Freesound audio previews in one call. Returns actual private binary download links, file sizes, SHA-256, creator, source and license. For Canva editing, create a fresh Canva create_upload_url for each file and pass the asset_id + upload_url to transfer_stock_assets_to_canva; the server sends the real bytes into Canva Uploads without user download/re-upload. For InVideo, pass editor_handoff.media_url to InVideo add_media.',
+    inputSchema: {
+      type: 'object', required: ['items'],
+      properties: {
+        items: {
+          type: 'array', minItems: 1, maxItems: 12,
+          items: {
+            type: 'object', required: ['provider', 'media_type', 'asset_id'],
+            properties: {
+              provider: { type: 'string', enum: ['pixabay', 'freesound'] },
+              media_type: { type: 'string', enum: ['image', 'video', 'audio'] },
+              asset_id: { type: 'string', minLength: 1, maxLength: 80 }
+            }, additionalProperties: false
+          }
+        }
+      }, additionalProperties: false
+    }
+  },
+  {
+    name: 'prepare_video_media_pack',
+    description: 'ONE-CALL VIDEO EDITING HANDOFF: Given 1–12 media choices, import the real Pixabay/Freesound binary files into private storage and return direct short-lived binary resource_links plus editor_handoff URLs for every file. When InVideo MCP is connected, use each editor_handoff.media_url with InVideo add_media to import directly into its project media bin. When Canva MCP is connected, create one Canva create_upload_url per file and pass the asset_id + upload_url pairs to transfer_stock_assets_to_canva; the server streams the actual binaries into Canva Uploads. Neither route requires the user to download/re-upload media. ZIP creation is optional via include_zip=true, because direct per-file handoff works even when the combined assets exceed the ZIP size cap. The ZIP contains media/ files, manifest.json and ATTRIBUTION.txt when include_zip=true. This is the preferred final step after search_stock_media: select the best result IDs and call this tool once. The returned file-level signed URLs can be passed directly to InVideo add_media so the editor fetches each actual binary into the project; for other compatible clients, use the per-file resource_links. Set include_zip=true only when an offline archive is also needed. ZIP files are capped at 48 MiB; each individual import is limited to 45 MiB. Freesound items are the available preview files, not original uploads.',
+    inputSchema: {
+      type: 'object', required: ['items'],
+      properties: {
+        items: {
+          type: 'array', minItems: 1, maxItems: 12,
+          items: {
+            type: 'object', required: ['provider', 'media_type', 'asset_id'],
+            properties: {
+              provider: { type: 'string', enum: ['pixabay', 'freesound'] },
+              media_type: { type: 'string', enum: ['image', 'video', 'audio'] },
+              asset_id: { type: 'string', minLength: 1, maxLength: 80 }
+            }, additionalProperties: false
+          }
+        },
+        include_zip: { type: 'boolean', description: 'Also create a ZIP archive with media/, manifest.json and ATTRIBUTION.txt. Optional; default false. ZIP is capped at 48 MiB. Direct editor_handoff and per-file resource links work without it.' },
+      }, additionalProperties: false
+    }
+  },
+  {
+    name: 'transfer_stock_assets_to_canva',
+    description: 'CANVA MEDIA LIBRARY HANDOFF: Upload actual verified image, video, and audio binaries from this private Voiceover Studio library directly into the connected user\'s Canva Uploads library. First call Canva MCP create_upload_url once per selected file; then pass each returned uploadUrl with its matching Voiceover Studio asset_id here. This server streams the actual bytes to Canva as application/octet-stream, validates the Canva upload host, verifies SHA-256, and returns Canva media/resource IDs. No browser download, local file, manual re-upload, or Canva API key is needed. After transfer, use Canva read_design/edit_design to place images/videos in a design; audio appears in Canva Uploads and can be added to the video timeline.',
+    inputSchema: {
+      type: 'object', required: ['items'],
+      properties: {
+        items: {
+          type: 'array', minItems: 1, maxItems: 12,
+          items: {
+            type: 'object', required: ['asset_id', 'upload_url'],
+            properties: {
+              asset_id: { type: 'string', minLength: 36, maxLength: 80 },
+              upload_url: { type: 'string', minLength: 20, maxLength: 8192, format: 'uri', description: 'One-time HTTPS uploadUrl returned by Canva MCP create_upload_url; do not reuse it.' }
+            }, additionalProperties: false
+          }
+        }
+      }, additionalProperties: false
+    }
+  },
+  {
+    name: 'list_stock_assets',
+    description: 'List assets saved in the private Stock Library, including provider, media type, filename, license, attribution, size and source page.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        provider: { type: 'string', enum: ['pixabay', 'freesound'] },
+        media_type: { type: 'string', enum: ['image', 'video', 'audio'] },
+        limit: { type: 'integer', minimum: 1, maximum: 500 }
+      }, additionalProperties: false
+    }
+  },
+  {
+    name: 'get_stock_asset_download_url',
+    description: 'Refresh a 15-minute signed URL and direct downloadable resource_link for an asset already saved in private Supabase Storage.',
+    inputSchema: {
+      type: 'object', required: ['asset_id'],
+      properties: { asset_id: { type: 'string', minLength: 36, maxLength: 36 } },
+      additionalProperties: false
+    }
+  },
+  {
+    name: 'delete_stock_asset',
+    description: 'Permanently delete one owner-selected stock asset or generated ZIP media pack and its metadata from the private Stock Library.',
+    inputSchema: {
+      type: 'object', required: ['asset_id'],
+      properties: { asset_id: { type: 'string', minLength: 36, maxLength: 36 } },
+      additionalProperties: false
+    }
+  },
+  {
     name: 'test_fish_connection',
     description: 'Test the server-side Fish Audio connector and read the connected account API credit status.',
     inputSchema: { type: 'object', properties: {}, additionalProperties: false },
@@ -116,11 +238,16 @@ const tools = [
     description: 'Verify the private Supabase Storage configuration with an upload, compressed/identity readback, SHA-256 integrity check, and cleanup. Does not expose storage credentials or object contents.',
     inputSchema: { type: 'object', properties: {}, additionalProperties: false },
   },
+  {
+    name: 'cuttingfloor_status',
+    description: 'Check whether the server-side Cuttingfloor account key is configured, verify account access through the read-only credits endpoint, and report the available Cuttingfloor tool count. Never ask the user to paste the API key into chat.',
+    inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+  },
 ];
 
-function response(id, result, status = 200, protocolVersion = '2025-11-25') {
+function response(id, result, status = 200, protocolVersion = '2025-11-25', extraHeaders = {}) {
   return new Response(JSON.stringify({ jsonrpc: '2.0', id, result }), {
-    status, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'MCP-Protocol-Version': protocolVersion },
+    status, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'MCP-Protocol-Version': protocolVersion, ...extraHeaders },
   });
 }
 function rpcError(id, code, message, status = 400) {
@@ -129,7 +256,7 @@ function rpcError(id, code, message, status = 400) {
   });
 }
 
-const DEFAULT_ALLOWED_ORIGINS = ['https://claude.ai', 'https://www.claude.ai', 'https://console.anthropic.com'];
+const DEFAULT_ALLOWED_ORIGINS = ['https://claude.ai', 'https://www.claude.ai', 'https://console.anthropic.com', 'https://chatgpt.com'];
 function isAllowedOrigin(origin) {
   if (!origin) return true; // Native MCP clients commonly omit Origin.
   if (origin === 'null') return false;
@@ -155,8 +282,49 @@ function textResult(value, isError = false) {
   return { content: [{ type: 'text', text: typeof value === 'string' ? value : JSON.stringify(value, null, 2) }], ...(isError ? { isError: true } : {}) };
 }
 
+function getBearerToken(request) {
+  return request.headers.get('authorization')?.match(/^Bearer\s+(.+)$/i)?.[1]?.trim() || '';
+}
+
+async function authorizeMcpCall(request) {
+  if (isAuthorized(request, 'agent')) return { ok: true, authType: 'legacy-agent-token' };
+  const token = getBearerToken(request);
+  if (!token) return { ok: false, reason: 'missing_token' };
+  const result = await verifySupabaseAccessToken(token, request.url);
+  return result.ok ? { ...result, authType: 'supabase-oauth' } : result;
+}
+
+function getOAuthChallenge(request) {
+  const metadataUrl = new URL('/.well-known/oauth-protected-resource', request.url).href;
+  return `Bearer resource_metadata="${metadataUrl}", error="insufficient_scope", error_description="Sign in to Voiceover Studio to continue"`;
+}
+
+function authenticationRequiredResult(challenge) {
+  return {
+    content: [{ type: 'text', text: 'Authentication required. Connect your Voiceover Studio account, then retry this tool.' }],
+    isError: true,
+    _meta: { 'mcp/www_authenticate': [challenge] },
+  };
+}
+
+async function toolsForRequest(request) {
+  const cuttingfloorTools = await getCuttingfloorTools();
+  const availableTools = [...tools, ...cuttingfloorTools];
+  if (!getSupabaseMcpConfig(request.url)) return availableTools;
+  const securitySchemes = [{ type: 'oauth2', scopes: [...MCP_OAUTH_SCOPES] }];
+  return availableTools.map((tool) => ({
+    ...tool,
+    _meta: { ...(tool._meta || {}), securitySchemes },
+  }));
+}
+
 async function callTool(name, args) {
   if (!args || typeof args !== 'object' || Array.isArray(args)) throw new Error('Tool arguments must be a JSON object.');
+  if (name === 'cuttingfloor_status') {
+    if (Object.keys(args).length) throw new Error('cuttingfloor_status does not accept arguments.');
+    return textResult(await getCuttingfloorStatus());
+  }
+  if (isCuttingfloorTool(name)) return callCuttingfloorTool(name, args);
   if (name === 'list_voices') {
     if (Object.keys(args).length) throw new Error('list_voices does not accept arguments.');
     return textResult({ voices: await listVoices() });
@@ -221,6 +389,106 @@ async function callTool(name, args) {
     const video = await getVideoDownloadUrl(args.video_id);
     return videoResourceResult(video);
   }
+  if (name === 'search_stock_media') {
+    const result = await searchStockMedia(args);
+    return textResult(result);
+  }
+  if (name === 'import_stock_media') {
+    const asset = await importStockAsset(args);
+    const instruction = asset.provider === 'freesound'
+      ? 'This file is a Freesound preview (not its original upload). Credit the sound creator as required by the recorded license. Check the sound license before public release.'
+      : 'This file is stored privately in Voiceover Studio. Credit Pixabay as the source in the media picker; the download URL expires after 15 minutes.';
+    const details = Object.assign({}, asset, { instruction: instruction });
+    return { content: [
+      { type: 'text', text: JSON.stringify(details, null, 2) },
+      { type: 'resource_link', uri: asset.download_url, name: asset.filename, title: 'Imported stock media', description: instruction, mimeType: asset.content_type, size: asset.size_bytes }
+    ] };
+  }
+  if (name === 'import_stock_media_batch') {
+    const result = await importStockAssetsBatch(args);
+    const content = [{ type: 'text', text: JSON.stringify(result, null, 2) }];
+    for (const asset of result.assets.filter(item => item.imported)) {
+      content.push({
+        type: 'resource_link',
+        uri: asset.download_url,
+        name: asset.filename,
+        title: asset.title || 'Imported stock media',
+        description: asset.attribution + ' | License: ' + asset.license,
+        mimeType: asset.content_type,
+        size: asset.size_bytes,
+      });
+    }
+    return { content };
+  }
+  if (name === 'prepare_video_media_pack') {
+    const imported = await importStockAssetsBatch(args);
+    const successful = imported.assets.filter(item => item.imported && item.id);
+    if (!successful.length) return textResult({ ...imported, error: 'No selected stock assets could be imported, so no media pack was created.' }, true);
+    const bundle = args.include_zip === true
+      ? await createStockMediaBundle({ asset_ids: successful.map(item => item.id) })
+      : null;
+    const editorHandoff = successful.map(asset => ({
+      asset_id: asset.id,
+      provider: asset.provider,
+      media_type: asset.media_type,
+      media_url: asset.download_url,
+      file_name: asset.filename,
+      mime_type: asset.content_type,
+      license: asset.license,
+      creator: asset.creator,
+      attribution: asset.attribution,
+      expires_in_seconds: asset.expires_in_seconds || 900,
+    }));
+    return { content: [
+      { type: 'text', text: JSON.stringify({
+        imported_count: imported.imported_count,
+        failed_count: imported.failed_count,
+        failures: imported.assets.filter(item => !item.imported),
+        editor_handoff: editorHandoff,
+        zip_included: Boolean(bundle),
+        ...(bundle ? { bundle } : {}),
+        workspace_instructions: 'Preferred InVideo workflow: for each editor_handoff item, call InVideo add_media with url=<the target InVideo project/page/timeline URL>, media_url=<item.media_url>, file_name=<item.file_name>, and mime_type=<item.mime_type>. InVideo fetches each actual binary directly into its project media bin. Do this before signed URLs expire (15 minutes). For another editor, use the per-file resource links. To additionally get a single offline archive, call again with include_zip=true (ZIP capped at 48 MiB). Source URLs are direct private-storage signed binary links, not preview pages. Keep creator/license attribution with the project.',
+      }, null, 2) },
+      ...successful.map(asset => ({
+        type: 'resource_link',
+        uri: asset.download_url,
+        name: asset.filename,
+        title: 'Editor-ready media: ' + asset.filename,
+        description: asset.attribution + ' | License: ' + asset.license,
+        mimeType: asset.content_type,
+        size: asset.size_bytes,
+      })),
+      ...(bundle ? [{
+        type: 'resource_link',
+        uri: bundle.download_url,
+        name: bundle.filename,
+        title: 'Download complete video media pack',
+        description: 'ZIP containing actual selected image/video/audio files, manifest.json, and ATTRIBUTION.txt.',
+        mimeType: 'application/zip',
+        size: bundle.size_bytes,
+      }] : []),
+    ] };
+  }
+  if (name === 'transfer_stock_assets_to_canva') {
+    const result = await transferStockAssetsToCanva(args);
+    return textResult({
+      ...result,
+      next_steps: [
+        'In Canva, use the canva_result media/resource IDs returned for each transferred file.',
+        'For a design, call Canva read_design with open_transaction=true, then Canva edit_design using insert_fill for image/video assets and preview the changes before committing.',
+        'Audio assets are stored in Canva Uploads and can be selected from the Uploads panel in the video editor timeline.',
+      ],
+    }, result.failed_count > 0 && result.transferred_count === 0);
+  }
+  if (name === 'list_stock_assets') return textResult({ assets: await listStockAssets(args) });
+  if (name === 'get_stock_asset_download_url') {
+    const asset = await getStockAssetDownloadUrl(args.asset_id);
+    return { content: [
+      { type: 'text', text: JSON.stringify(asset, null, 2) },
+      { type: 'resource_link', uri: asset.download_url, name: asset.filename, title: 'Saved stock media', description: 'Private asset download link; expires in 15 minutes.', mimeType: asset.content_type, size: asset.size_bytes }
+    ] };
+  }
+  if (name === 'delete_stock_asset') return textResult(await deleteStockAsset(args.asset_id));
   if (name === 'test_fish_connection') return textResult(await testFishConnection());
   if (name === 'test_storage_connection') return textResult(await testStorageConnection());
   throw new Error(`Unknown tool: ${name}`);
@@ -241,7 +509,6 @@ async function handler(request) {
     return finish(new Response(null, { status: 204 }));
   }
   if (request.method !== 'POST') return finish(rpcError(null, -32600, 'Use POST for MCP Streamable HTTP requests.', 405));
-  if (!isAuthorized(request, 'agent')) return finish(rpcError(null, -32001, 'Unauthorized. Supply a Voiceover Studio agent token as a Bearer token.', 401));
   const contentType = request.headers.get('content-type') || '';
   if (!contentType.toLowerCase().includes('application/json')) return finish(rpcError(null, -32600, 'Content-Type must be application/json.', 415));
   const accept = request.headers.get('accept') || 'application/json';
@@ -267,12 +534,41 @@ async function handler(request) {
   if (id !== null && typeof id !== 'string' && typeof id !== 'number') {
     return finish(rpcError(null, -32600, 'JSON-RPC id must be a string, number, or null.'));
   }
+
   responseProtocolVersion = method === 'initialize'
     ? (body.params?.protocolVersion || '2025-11-25')
     : (request.headers.get('MCP-Protocol-Version') || '2025-11-25');
   if (!['2025-03-26', '2025-06-18', '2025-11-25'].includes(responseProtocolVersion)) {
     return finish(rpcError(id, -32602, `Unsupported MCP protocol version: ${String(responseProtocolVersion)}`));
   }
+
+  const supabaseOAuthConfig = getSupabaseMcpConfig(request.url);
+  const publicDiscoveryMethod = Boolean(supabaseOAuthConfig) &&
+    ['initialize', 'notifications/initialized', 'ping', 'tools/list'].includes(method);
+
+  if (!publicDiscoveryMethod) {
+    if (method === 'tools/call' && supabaseOAuthConfig) {
+      const auth = await authorizeMcpCall(request);
+      if (!auth.ok) {
+        if (auth.reason === 'missing_token' || auth.reason === 'invalid_token') {
+          const challenge = getOAuthChallenge(request);
+          return finish(response(id, authenticationRequiredResult(challenge), 200, responseProtocolVersion, {
+            'WWW-Authenticate': challenge,
+          }));
+        }
+
+        const message = auth.reason === 'subject_not_allowed'
+          ? 'This Supabase account is not on the Voiceover Studio MCP owner allowlist.'
+          : auth.reason === 'allowlist_not_configured'
+            ? 'MCP OAuth is not ready: configure VOICEOVER_MCP_ALLOWED_EMAILS or VOICEOVER_MCP_ALLOWED_SUBJECTS for the owner.'
+            : 'Unauthorized. A valid Voiceover Studio agent token or approved Supabase account is required.';
+        return finish(response(id, { content: [{ type: 'text', text: message }], isError: true }));
+      }
+    } else if (!isAuthorized(request, 'agent')) {
+      return finish(rpcError(id, -32001, 'Unauthorized. Supply a Voiceover Studio agent token as a Bearer token.', 401));
+    }
+  }
+
   try {
     if (method === 'initialize') {
       const requestedVersion = responseProtocolVersion;
@@ -280,12 +576,12 @@ async function handler(request) {
         protocolVersion: requestedVersion,
         capabilities: { tools: {} },
         serverInfo: { name: 'voiceover-studio-engine', version: '1.0.0' },
-        instructions: 'For voiceovers: list_voices, generate_voiceover, process_generation until completed, then call get_download_url. That tool returns both the signed download_url and a downloadable audio/mpeg resource_link; use the resource_link URI to retrieve the MP3 directly and do not ask the user to download or re-upload it. The link expires after 15 minutes; call get_download_url again if it expires. For video files: when the user provides a direct public HTTPS video-file URL, call download_video_from_url; it stores the file privately and returns a short-lived signed URL/resource_link, so the user does not need to download and re-upload it. Use get_video_download_url to refresh an expired link. Supported direct files are MP4, WebM, MOV, or Matroska up to 45 MiB. Do not attempt login-only, DRM-protected, paywalled, or watch-page extraction. Only clone voices with the speaker\'s permission.',
+        instructions: 'Voiceover Studio + Cuttingfloor are available through this one MCP connector. For voiceovers: call list_voices, generate_voiceover, process_generation repeatedly until completed, then get_download_url. Use the returned signed audio URL/resource link as a source URL for Cuttingfloor media.import; do not ask the user to download and re-upload it. For stock media: use search_stock_media, import_stock_media_batch or prepare_video_media_pack, then import the returned signed media URLs into Cuttingfloor. For video editing, use the tools prefixed cuttingfloor__: first import user footage/media, then analyze it (transcript, scenes, beats/faces as relevant), create a timeline with the target aspect ratio and FPS, add and edit clips, captions, titles, graphics, transitions, voiceover, music and sound effects. Cuttingfloor timelines are immutable: keep and use the newest timeline_id returned after each edit. Inspect previews and run available QA/check tools; fix problems before export. Long-running operations return a job_id; poll with cuttingfloor__job_get (or the exact job.get tool exposed in the catalog) until complete. Export the final MP4 with the standard Cuttingfloor watermark unless the user explicitly asks for a paid release and has credits. Never try to bypass the watermark or credit gate. Use cuttingfloor_status to verify configuration; it does not spend credits. The Cuttingfloor account key stays server-side in Vercel and is never sent to Claude. Existing Voiceover Studio authentication and tools remain available. Only clone voices with the speaker\'s permission.',
       }, 200, requestedVersion));
     }
     if (method === 'notifications/initialized') return finish(new Response(null, { status: 202 }));
     if (method === 'ping') return finish(response(id, {}));
-    if (method === 'tools/list') return finish(response(id, { tools }));
+    if (method === 'tools/list') return finish(response(id, { tools: await toolsForRequest(request) }));
     if (method === 'tools/call') {
       const name = body.params?.name;
       const args = body.params?.arguments || {};

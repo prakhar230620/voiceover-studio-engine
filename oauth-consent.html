@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <title>Connect Voiceover Studio</title>
+  <style>
+    :root{color-scheme:dark;font-family:Inter,ui-sans-serif,system-ui,-apple-system,Segoe UI,sans-serif;background:#0b0d12;color:#eef1f6}
+    *{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:22px;background:radial-gradient(ellipse at 50% 0%,#202a3b 0%,#0b0d12 58%)}
+    main{width:min(100%,440px);padding:28px;border:1px solid #293244;border-radius:20px;background:#111722;box-shadow:0 22px 70px #0008}
+    .mark{width:42px;height:42px;border-radius:13px;display:grid;place-items:center;background:#273c57;color:#d9e9ff;font-weight:800;font-size:19px}
+    h1{font-size:24px;line-height:1.2;margin:20px 0 8px}p{color:#aeb8c8;line-height:1.55;font-size:14px}
+    label{display:block;margin:20px 0 7px;font-size:13px;color:#cbd4e2}input{width:100%;height:48px;border:1px solid #3a465a;border-radius:10px;background:#0c111a;color:#fff;padding:0 13px;font-size:16px}
+    button{width:100%;height:46px;border:0;border-radius:10px;background:#dce9fb;color:#142031;font-weight:700;font-size:14px;margin-top:14px;cursor:pointer}
+    button.secondary{background:#293447;color:#e6edf7}button:disabled{opacity:.55;cursor:wait}
+    .panel{margin-top:18px;padding:14px;border:1px solid #303d50;border-radius:12px;background:#0d131d}
+    .muted{font-size:12px;color:#8e9bb0;overflow-wrap:anywhere}.scope{display:inline-block;padding:5px 8px;margin:4px 4px 0 0;border-radius:20px;background:#202d40;color:#cbdaf0;font-size:12px}
+    #status{margin-top:14px;min-height:20px;font-size:13px;color:#c7d5e8}#status.error{color:#ff9b9b}#status.ok{color:#91e1b2}
+    .hidden{display:none!important}
+  </style>
+</head>
+<body>
+<main>
+  <div class="mark">V</div>
+  <h1 id="heading">Connect Voiceover Studio</h1>
+  <p id="intro">Sign in to your authorized Voiceover Studio account to continue.</p>
+  <section id="login">
+    <label for="email">Owner email</label>
+    <input id="email" type="email" autocomplete="email" placeholder="you@example.com">
+    <button id="send">Email me a secure sign-in link</button>
+    <p class="muted">Only the owner email configured for this Voiceover Studio MCP connection is accepted.</p>
+  </section>
+  <section id="consent" class="hidden">
+    <div class="panel">
+      <p><strong>Application</strong></p><p id="client" class="muted">Loading…</p>
+      <p><strong>Redirect destination</strong></p><p id="redirect" class="muted"></p>
+      <p><strong>Requested permissions</strong></p><div id="scopes"></div>
+    </div>
+    <button id="approve">Approve connection</button>
+    <button id="deny" class="secondary">Deny</button>
+  </section>
+  <div id="status" role="status" aria-live="polite"></div>
+</main>
+<script type="module">
+  import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.119.2';
+
+  const $ = (id) => document.getElementById(id);
+  const status = (message, kind='') => { $('status').textContent = message; $('status').className = kind; };
+  const authorizationId = new URL(location.href).searchParams.get('authorization_id');
+  let supabase;
+  let authDetails;
+
+  function showLogin() {
+    $('login').classList.remove('hidden');
+    $('consent').classList.add('hidden');
+  }
+  function showConsent() {
+    $('login').classList.add('hidden');
+    $('consent').classList.remove('hidden');
+  }
+
+  async function initialize() {
+    if (!authorizationId) throw new Error('Missing authorization_id. Start the connection from ChatGPT again.');
+    const configResponse = await fetch('/api/oauth-config', {cache:'no-store'});
+    const config = await configResponse.json();
+    if (!configResponse.ok) throw new Error(config.error || 'Supabase Auth configuration is incomplete.');
+    if (!config.ownerAllowlistConfigured) {
+      throw new Error('Owner allowlist is not configured. Add VOICEOVER_MCP_ALLOWED_EMAILS in Vercel Preview first.');
+    }
+    supabase = createClient(config.supabaseUrl, config.publishableKey, {
+      auth: {persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}
+    });
+
+    const {data:{user},error} = await supabase.auth.getUser();
+    if (error && !/session_not_found|Auth session missing/i.test(error.message)) throw error;
+    if (!user) {
+      showLogin();
+      $('send').addEventListener('click', async () => {
+        const email = $('email').value.trim().toLowerCase();
+        $('send').disabled = true;
+        try {
+          const response = await fetch('/api/oauth-send-link', {
+            method: 'POST',
+            headers: {'Content-Type':'application/json'},
+            body: JSON.stringify({email, authorization_id: authorizationId})
+          });
+          const result = await response.json();
+          if (!response.ok) throw new Error(result.error || 'This email is not authorized.');
+          status('Secure sign-in link sent. Open the email on this device to continue.','ok');
+        } catch (error) {
+          status(error.message || 'Could not send sign-in link.','error');
+        } finally {
+          $('send').disabled = false;
+        }
+      });
+      return;
+    }
+
+    const email = String(user.email || '').toLowerCase();
+    // The MCP API performs the authoritative owner allowlist check from the signed JWT.
+    // Do not disclose the configured owner email address in this public consent page.
+    if (!email) throw new Error('The authenticated Supabase user has no email address.');
+
+    const {data,error:detailsError} = await supabase.auth.oauth.getAuthorizationDetails(authorizationId);
+    if (detailsError) throw detailsError;
+    authDetails = data;
+    if (authDetails && !('authorization_id' in authDetails) && authDetails.redirect_url) {
+      location.assign(authDetails.redirect_url);
+      return;
+    }
+    if (!authDetails?.client) throw new Error('Supabase returned incomplete OAuth authorization details.');
+    $('client').textContent = authDetails.client.name || 'Unknown application';
+    $('redirect').textContent = authDetails.redirect_uri || 'Not provided';
+    const scopeNames = String(authDetails.scope || '').split(/\s+/).filter(Boolean);
+    $('scopes').replaceChildren(...scopeNames.map(scope => {
+      const item = document.createElement('span');
+      item.className = 'scope';
+      item.textContent = scope;
+      return item;
+    }));
+    showConsent();
+  }
+
+  async function decide(approved) {
+    const button = approved ? $('approve') : $('deny');
+    button.disabled = true;
+    try {
+      const result = approved
+        ? await supabase.auth.oauth.approveAuthorization(authorizationId)
+        : await supabase.auth.oauth.denyAuthorization(authorizationId);
+      if (result.error) throw result.error;
+      if (!result.data?.redirect_url) throw new Error('Supabase did not return an authorization redirect URL.');
+      location.assign(result.data.redirect_url);
+    } catch (error) {
+      status(error.message || 'Could not complete authorization.','error');
+      button.disabled = false;
+    }
+  }
+
+  $('approve').addEventListener('click', () => decide(true));
+  $('deny').addEventListener('click', () => decide(false));
+  initialize().catch(error => status(error.message || 'Could not initialize Supabase OAuth.','error'));
+</script>
+</body>
+</html>

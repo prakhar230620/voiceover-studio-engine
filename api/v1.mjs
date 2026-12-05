@@ -4,6 +4,7 @@ import {
   createGeneration, processGeneration, getGeneration, listGenerations, retryGeneration, deleteGeneration,
   testFishConnection, testStorageConnection, errorResponse, jsonResponse, audioLimit,
 } from '../lib/core.mjs';
+import { searchStockMedia, importStockAsset, importStockAssetsBatch, createStockMediaBundle, listStockAssets, getStockAssetDownloadUrl, deleteStockAsset, startFreesoundOAuth, exchangeFreesoundOAuthCode, getFreesoundOAuthStatus } from '../lib/stock-media.mjs';
 
 export const config = { api: { bodyParser: false } };
 
@@ -55,6 +56,25 @@ async function innerHandler(request) {
     }
 
     if (!isAuthorized(request)) return jsonResponse({ error: 'Unauthorized. Enter your Voiceover Studio access token.' }, 401);
+
+    if (action === 'freesound.oauth.status') return jsonResponse(await getFreesoundOAuthStatus());
+    if (action === 'freesound.oauth.start') return jsonResponse(await startFreesoundOAuth());
+    if (action === 'freesound.oauth.exchange') return jsonResponse(await exchangeFreesoundOAuthCode({
+      state: String(payload.state || ''),
+      code: String(payload.code || ''),
+    }));
+
+    if (action === 'stock.search') return jsonResponse(await searchStockMedia(payload));
+    if (action === 'stock.import') return jsonResponse(await importStockAsset(payload), 201);
+    if (action === 'stock.import.batch') return jsonResponse(await importStockAssetsBatch(payload), 201);
+    if (action === 'stock.bundle.create') return jsonResponse(await createStockMediaBundle(payload), 201);
+
+    if (action === 'stock.assets.list') return jsonResponse({ assets: await listStockAssets(payload) });
+    if (action === 'stock.assets.download') return jsonResponse(await getStockAssetDownloadUrl(String(payload.assetId || '')));
+    if (action === 'stock.assets.delete') {
+      if (getRequestRole(request) !== 'owner') return jsonResponse({ error: 'Only the owner token can delete stock assets.' }, 403);
+      return jsonResponse(await deleteStockAsset(String(payload.assetId || '')));
+    }
 
     if (action === 'system.health') return jsonResponse({ ok: true, app: 'Voiceover Studio Engine', version: '1.0.0' });
     if (action === 'system.test') return jsonResponse(await testFishConnection());

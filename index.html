@@ -41,6 +41,7 @@
         <a class="nav-item" href="#voice-library"><span class="nav-icon">◉</span> Voice library</a>
         <a class="nav-item" href="#create-voice"><span class="nav-icon">＋</span> Add a voice</a>
         <a class="nav-item" href="#generate"><span class="nav-icon">≋</span> Voiceover studio</a>
+        <a class="nav-item" href="#stock-library"><span class="nav-icon">▧</span> Stock Library</a>
         <a class="nav-item" href="#integrations"><span class="nav-icon">⌘</span> AI integrations</a>
       </nav>
       <div class="sidebar-bottom">
@@ -107,6 +108,41 @@
         <article class="panel history-panel"><div id="jobs-list" class="jobs-list"><div class="empty-state">No generations yet. Your audio jobs will appear here.</div></div></article>
       </section>
 
+      <section id="stock-library" class="page-section">
+        <div class="section-title-row">
+          <div><div class="eyebrow">06 / MEDIA ASSETS</div><h2>Stock Library</h2><p class="muted">Search Pixabay images and footage, plus Freesound sound effects. Import selected files into private Supabase storage.</p></div>
+          <span id="stock-library-count" class="mcp-badge">0 saved</span>
+        </div>
+        <article class="panel stock-search-panel">
+          <div class="stock-search-grid">
+            <div class="field"><label for="stock-provider">Provider</label><select id="stock-provider"><option value="pixabay">Pixabay · Images & Videos</option><option value="freesound">Freesound · Audio</option></select></div>
+            <div class="field"><label for="stock-media-type">Media type</label><select id="stock-media-type"><option value="image">Image</option><option value="video">Video</option></select></div>
+            <div class="field stock-query-field"><label for="stock-query">Search keywords</label><input id="stock-query" placeholder="e.g. cinematic city at night" maxlength="100"></div>
+            <div class="field"><label for="stock-order">Sort</label><select id="stock-order"><option value="popular">Popular</option><option value="latest">Latest</option></select></div>
+            <div class="field"><label for="stock-category">Category (Pixabay)</label><select id="stock-category"><option value="">Any category</option><option value="nature">Nature</option><option value="science">Science</option><option value="education">Education</option><option value="people">People</option><option value="places">Places</option><option value="industry">Industry</option><option value="computer">Computer</option><option value="business">Business</option><option value="travel">Travel</option><option value="transportation">Transportation</option><option value="food">Food</option><option value="music">Music</option></select></div>
+            <div class="field"><label for="stock-orientation">Orientation</label><select id="stock-orientation"><option value="">Any</option><option value="horizontal">Horizontal</option><option value="vertical">Vertical</option></select></div>
+          </div>
+          <div class="stock-search-footer"><span class="muted tiny">Search results are cached for 24 hours. Imports are limited to 45 MB per asset.</span><button id="stock-search-button" class="btn btn-primary" type="button">Search media ↗</button></div>
+          <div class="stock-license-note"><strong>License reminder</strong><span>Keep the source and creator credits with each imported asset. Freesound API access is currently used for personal, non-commercial projects; check each sound’s individual CC license before using it in a video.</span></div>
+          <div id="freesound-oauth-panel" class="freesound-oauth-panel hidden">
+            <div class="freesound-oauth-header">
+              <div><strong>Connect Freesound account</strong><p id="freesound-oauth-status" class="muted tiny">Not connected. Use Freesound OAuth2 for a persistent connection.</p></div>
+              <span id="freesound-oauth-badge" class="mcp-badge">NOT CONNECTED</span>
+            </div>
+            <p class="muted tiny">Tap Connect and authorize Voiceover Studio on Freesound. Freesound will return directly to this app and complete the connection automatically. Tokens are encrypted in private storage and refreshed automatically.</p>
+            <div class="freesound-oauth-actions">
+              <button id="freesound-connect-button" class="btn btn-primary btn-small" type="button">Connect Freesound ↗</button>
+              <a id="freesound-authorize-link" class="btn btn-quiet btn-small hidden" href="#" target="_blank" rel="noopener noreferrer">Open authorization page ↗</a>
+            </div>
+            <div id="freesound-oauth-message" class="inline-message" aria-live="polite"></div>
+          </div>
+          <div id="stock-message" class="inline-message" aria-live="polite"></div>
+        </article>
+        <div id="stock-results" class="stock-grid"><div class="empty-state">Search for images, video clips or sound effects to begin.</div></div>
+        <div class="section-title-row stock-library-title"><div><div class="eyebrow">YOUR PRIVATE MEDIA</div><h2>Imported assets</h2><p class="muted">Files stored privately with their source and license information.</p></div><button id="stock-refresh-library" class="btn btn-quiet btn-small" type="button">↻ Refresh</button></div>
+        <div id="stock-library-items" class="stock-library-list"><div class="empty-state">No imported assets yet.</div></div>
+      </section>
+
       <section id="integrations" class="page-section">
         <div class="section-title-row"><div><div class="eyebrow">05 / AUTOMATION</div><h2>AI integrations</h2><p class="muted">Connect Claude and other compatible AI agents to your voiceover engine.</p></div><span class="mcp-badge">MCP READY</span></div>
         <div class="integration-grid"><article class="panel integration-card"><div class="integration-logo claude-logo">⌘</div><div class="eyebrow">REMOTE MCP SERVER</div><h3>Use it from Claude</h3><p class="muted">Add this remote MCP endpoint to Claude using your separate agent token. Your Fish Audio API key stays on the server.</p><div class="copy-field"><code id="mcp-url"></code><button class="copy-button" data-copy="mcp-url" aria-label="Copy MCP URL">Copy</button></div><div class="integration-footer"><span class="status-dot"></span> Streamable HTTP · Bearer authentication</div></article>
@@ -118,5 +154,6 @@
   </div>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
   <script src="/app.js?v=20261201-generation-delete" defer></script>
+  <script src="/stock-library.js?v=20261205-real-preview" defer></script>
 </body>
 </html>
