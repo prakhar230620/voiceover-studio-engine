@@ -332,7 +332,7 @@ async function callTool(name, args) {
   }
   if (name === 'fablecut_status') {
     if (Object.keys(args).length) throw new Error('fablecut_status does not accept arguments.');
-    return textResult(getFablecutStatus());
+    return textResult(await getFablecutStatus());
   }
   if (isFablecutTool(name)) return callFablecutTool(name, args);
   if (isCuttingfloorTool(name)) return callCuttingfloorTool(name, args);
