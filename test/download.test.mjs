@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { audioContentDisposition, parseByteRange, sliceReadableStream } from '../api/download.mjs';
+import { resolvePublicDownloadBase } from '../lib/core.mjs';
 
 test('generated MP3 defaults to attachment download', () => {
   assert.equal(
@@ -47,4 +48,20 @@ test('range stream returns only the requested bytes across chunk boundaries', as
   });
   const result = new Uint8Array(await new Response(sliceReadableStream(source, 2, 6)).arrayBuffer());
   assert.deepEqual([...result], [2, 3, 4, 5, 6]);
+});
+
+test('MCP download links use the public production host from protected Preview deployments', () => {
+  assert.equal(resolvePublicDownloadBase({
+    VERCEL_ENV: 'preview',
+    VERCEL_URL: 'voiceover-studio-engine-preview.vercel.app',
+    VERCEL_PROJECT_PRODUCTION_URL: 'voiceover-studio-engine-lilac.vercel.app',
+  }), 'https://voiceover-studio-engine-lilac.vercel.app');
+});
+
+test('MCP download links accept an explicit public base URL override', () => {
+  assert.equal(resolvePublicDownloadBase({
+    VERCEL_ENV: 'preview',
+    VERCEL_URL: 'preview.vercel.app',
+    VOICEOVER_PUBLIC_BASE_URL: 'https://media.example.com/path',
+  }), 'https://media.example.com');
 });
