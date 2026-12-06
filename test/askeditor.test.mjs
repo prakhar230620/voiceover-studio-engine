@@ -51,6 +51,32 @@ function discoveryResponses() {
   ];
 }
 
+function sseResponse(payload) {
+  return new Response(`event: message\ndata: ${JSON.stringify(payload)}\n\n`, {
+    status: 200,
+    headers: { 'Content-Type': 'text/event-stream' },
+  });
+}
+
+test('AskEditor status discovers tools from event-prefixed, sessionless SSE responses', async () => {
+  process.env.ASKEDITOR_API_KEY = 'test-askeditor-key';
+  const seen = [];
+  const responses = [
+    () => sseResponse({ jsonrpc: '2.0', id: 'init', result: { protocolVersion: '2025-11-25', capabilities: {}, serverInfo: { name: 'AskEditor', version: 'test' } } }),
+    () => new Response(null, { status: 202 }),
+    () => sseResponse({ jsonrpc: '2.0', id: 'list', result: { tools } }),
+  ];
+  mockAskEditor(responses, seen);
+
+  const status = await getAskEditorStatus();
+
+  assert.equal(status.reachable, true);
+  assert.equal(status.authenticated, true);
+  assert.equal(status.available_tools, 2);
+  assert.deepEqual(status.tool_names, ['list_projects', 'load_skill']);
+  assert.ok(seen.every((request) => request.headers.get('mcp-session-id') === null));
+});
+
 test('AskEditor status discovers hosted MCP tools without leaking the API key', async () => {
   process.env.ASKEDITOR_API_KEY = 'test-askeditor-key';
   const seen = [];
