@@ -151,7 +151,7 @@ const tools = [
   },
   {
     name: 'import_stock_media',
-    description: 'Import one selected Pixabay image/video or Freesound sound preview into private Supabase Storage. Records creator, source URL, license, attribution, checksum and metadata, then returns a 15-minute signed download_url as plain text only. Use it with an editor's server-side URL importer; no file attachment is emitted. Freesound returns its available preview rendition.',
+    description: 'Import one selected Pixabay image/video or Freesound sound preview into private Supabase Storage. Records creator, source URL, license, attribution, checksum and metadata, then returns a 15-minute signed download_url as plain text only. Use it with an editor server-side URL importer; no file attachment is emitted. Freesound returns its available preview rendition.',
     inputSchema: {
       type: 'object', required: ['provider', 'media_type', 'asset_id'],
       properties: {
@@ -183,7 +183,7 @@ const tools = [
   },
   {
     name: 'prepare_video_media_pack',
-    description: 'ONE-CALL VIDEO EDITING HANDOFF: Given 1–12 media choices, import the real Pixabay/Freesound binary files into private storage and return direct short-lived signed media URLs as plain text only. Pass each editor_handoff.media_url directly to the destination editor's server-side URL importer; this avoids local file downloads and chat file-materialization prompts. When Canva MCP is connected, create one Canva create_upload_url per file and pass asset_id + upload_url pairs to transfer_stock_assets_to_canva. ZIP creation is optional via include_zip=true; its download_url is also returned as plain text. The ZIP contains media/ files, manifest.json and ATTRIBUTION.txt. ZIP files are capped at 48 MiB; each individual import is limited to 45 MiB. Freesound items are the available preview files, not original uploads.',
+    description: 'ONE-CALL VIDEO EDITING HANDOFF: Given 1–12 media choices, import the real Pixabay/Freesound binary files into private storage and return direct short-lived signed media URLs as plain text only. Pass each editor_handoff.media_url directly to the destination editor server-side URL importer; this avoids local file downloads and chat file-materialization prompts. When Canva MCP is connected, create one Canva create_upload_url per file and pass asset_id + upload_url pairs to transfer_stock_assets_to_canva. ZIP creation is optional via include_zip=true; its download_url is also returned as plain text. The ZIP contains media/ files, manifest.json and ATTRIBUTION.txt. ZIP files are capped at 48 MiB; each individual import is limited to 45 MiB. Freesound items are the available preview files, not original uploads.',
     inputSchema: {
       type: 'object', required: ['items'],
       properties: {
@@ -235,7 +235,7 @@ const tools = [
   },
   {
     name: 'get_stock_asset_download_url',
-    description: 'Refresh a 15-minute signed download_url for an asset already saved in private Supabase Storage. Returns plain text only, never a file attachment; use the URL with an editor's server-side importer.',
+    description: 'Refresh a 15-minute signed download_url for an asset already saved in private Supabase Storage. Returns plain text only, never a file attachment; use the URL with an editor server-side importer.',
     inputSchema: {
       type: 'object', required: ['asset_id'],
       properties: { asset_id: { type: 'string', minLength: 36, maxLength: 36 } },
