@@ -10,6 +10,7 @@ import { searchStockMedia, importStockAsset, importStockAssetsBatch, createStock
 import { getSupabaseMcpConfig, MCP_OAUTH_SCOPES, verifySupabaseAccessToken } from '../lib/mcp-auth.mjs';
 import { callCuttingfloorTool, getCuttingfloorStatus, getCuttingfloorTools, isCuttingfloorTool } from '../lib/cuttingfloor.mjs';
 import { callFablecutTool, getFablecutStatus, getFablecutTools, isFablecutTool } from '../lib/fablecut.mjs';
+import { callAskEditorTool, getAskEditorStatus, getAskEditorTools, isAskEditorTool } from '../lib/askeditor.mjs';
 
 export function audioResourceResult(job) {
   const filename = `voiceover-${job.id}.mp3`;
@@ -40,6 +41,11 @@ function videoResourceResult(video) {
 }
 
 const tools = [
+  {
+    name: 'askeditor_status',
+    description: 'Check the hosted AskEditor MCP connection and list the available AskEditor editing tools. Does not create or edit a project and does not spend credits.',
+    inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+  },
   {
     name: 'list_voices',
     description: 'List the saved voice profiles available to this Voiceover Studio account. Returns voice IDs, display names, and provider model IDs.',
@@ -314,8 +320,10 @@ function authenticationRequiredResult(challenge) {
 }
 
 async function toolsForRequest(request) {
-  const [cuttingfloorTools, fablecutTools] = await Promise.all([getCuttingfloorTools(), getFablecutTools()]);
-  const availableTools = [...tools, ...cuttingfloorTools, ...fablecutTools];
+  const [cuttingfloorTools, fablecutTools, askEditorTools] = await Promise.all([
+    getCuttingfloorTools(), getFablecutTools(), getAskEditorTools(),
+  ]);
+  const availableTools = [...tools, ...cuttingfloorTools, ...fablecutTools, ...askEditorTools];
   if (!getSupabaseMcpConfig(request.url)) return availableTools;
   const securitySchemes = [{ type: 'oauth2', scopes: [...MCP_OAUTH_SCOPES] }];
   return availableTools.map((tool) => ({
@@ -334,6 +342,11 @@ async function callTool(name, args) {
     if (Object.keys(args).length) throw new Error('fablecut_status does not accept arguments.');
     return textResult(await getFablecutStatus());
   }
+  if (name === 'askeditor_status') {
+    if (Object.keys(args).length) throw new Error('askeditor_status does not accept arguments.');
+    return textResult(await getAskEditorStatus());
+  }
+  if (isAskEditorTool(name)) return callAskEditorTool(name, args);
   if (isFablecutTool(name)) return callFablecutTool(name, args);
   if (isCuttingfloorTool(name)) return callCuttingfloorTool(name, args);
   if (name === 'list_voices') {

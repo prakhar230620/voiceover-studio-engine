@@ -13,7 +13,7 @@
     "jose": "6.2.19"
   },
   "scripts": {
-    "check": "node --check api/v1.mjs && node --check api/mcp.mjs && node --check api/oauth-protected-resource.mjs && node --check api/oauth-config.mjs && node --check api/oauth-send-link.mjs && node --check lib/mcp-auth.mjs && node --check lib/cuttingfloor.mjs && node --check lib/fablecut.mjs && node --check api/download.mjs && node --check api/video-download.mjs && node --check api/stock-asset-download.mjs && node --check api/stock-preview.mjs && node --check api/freesound-oauth-callback.mjs && node --check lib/stock-media.mjs && node --check lib/video.mjs && node --check lib/core.mjs && node --check lib/vercel-node.mjs && node --check app.js && node --check stock-library.js && node --check public/stock-library.js",
+    "check": "node --check api/v1.mjs && node --check api/mcp.mjs && node --check api/oauth-protected-resource.mjs && node --check api/oauth-config.mjs && node --check api/oauth-send-link.mjs && node --check lib/mcp-auth.mjs && node --check lib/cuttingfloor.mjs && node --check lib/fablecut.mjs && node --check lib/askeditor.mjs && node --check api/download.mjs && node --check api/video-download.mjs && node --check api/stock-asset-download.mjs && node --check api/stock-preview.mjs && node --check api/freesound-oauth-callback.mjs && node --check lib/stock-media.mjs && node --check lib/video.mjs && node --check lib/core.mjs && node --check lib/vercel-node.mjs && node --check app.js && node --check stock-library.js && node --check public/stock-library.js",
     "test": "node --test",
     "build": "npm run check && npm test"
   }
