@@ -144,3 +144,22 @@ test('AskEditor tools remain hidden when the API key is absent', async () => {
   assert.equal(status.authenticated, false);
   assert.equal(called, false);
 });
+
+
+test('AskEditor Streamable HTTP works when the server does not issue a session ID', async () => {
+  process.env.ASKEDITOR_API_KEY = 'test-askeditor-key';
+  const seen = [];
+  const responses = [
+    () => jsonResponse({ jsonrpc: '2.0', id: 'init', result: { protocolVersion: '2025-11-25', capabilities: {}, serverInfo: { name: 'AskEditor', version: 'test' } } }),
+    () => new Response(null, { status: 202 }),
+    () => jsonResponse({ jsonrpc: '2.0', id: 'list', result: { tools } }),
+  ];
+  mockAskEditor(responses, seen);
+
+  const status = await getAskEditorStatus();
+
+  assert.equal(status.reachable, true);
+  assert.equal(status.authenticated, true);
+  assert.equal(status.available_tools, 2);
+  assert.ok(seen.every((request) => request.headers.get('mcp-session-id') === null));
+});
