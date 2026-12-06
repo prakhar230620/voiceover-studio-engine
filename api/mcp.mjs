@@ -198,7 +198,7 @@ const tools = [
             }, additionalProperties: false
           }
         },
-        include_zip: { type: 'boolean', description: 'Also create a ZIP archive with media/, manifest.json and ATTRIBUTION.txt. Optional; default false. ZIP is capped at 48 MiB. Direct editor_handoff and per-file resource links work without it.' },
+        include_zip: { type: 'boolean', description: 'Also create a ZIP archive with media/, manifest.json and ATTRIBUTION.txt. Optional; default false. ZIP is capped at 48 MiB. Direct editor_handoff signed URLs are returned as plain text only; no file attachments are emitted.' },
       }, additionalProperties: false
     }
   },
