@@ -24,7 +24,12 @@ function jsonResponse(payload, headers = {}) {
 
 function mockAskEditor(responses, seen) {
   globalThis.fetch = async (url, init = {}) => {
-    seen.push({ url: String(url), method: init.method || 'GET', headers: new Headers(init.headers || {}), body: init.body || '' });
+    seen.push({
+      url: String(url),
+      method: init.method || 'GET',
+      headers: new Headers(init.headers || {}),
+      body: init.body || '',
+    });
     if (init.method === 'DELETE') return new Response(null, { status: 204 });
     const body = init.body ? JSON.parse(init.body) : {};
     const next = responses.shift();
@@ -46,7 +51,7 @@ function discoveryResponses() {
   ];
 }
 
-test('AskEditor status discovers the hosted MCP tools using the server-side API key', async () => {
+test('AskEditor status discovers hosted MCP tools without leaking the API key', async () => {
   process.env.ASKEDITOR_API_KEY = 'test-askeditor-key';
   const seen = [];
   mockAskEditor(discoveryResponses(), seen);
@@ -55,10 +60,19 @@ test('AskEditor status discovers the hosted MCP tools using the server-side API 
 
   assert.equal(status.configured, true);
   assert.equal(status.reachable, true);
+  assert.equal(status.authenticated, true);
   assert.equal(status.available_tools, 2);
   assert.deepEqual(status.tool_names, ['list_projects', 'load_skill']);
-  assert.ok(seen.length >= 3);
+  assert.ok(!JSON.stringify(status).includes('test-askeditor-key'));
+  assert.ok(seen.length >= 4);
   assert.ok(seen.every((request) => request.headers.get('authorization') === 'Bearer test-askeditor-key'));
+
+  const initRequest = seen.find((request) => JSON.parse(request.body || '{}').method === 'initialize');
+  const notificationRequest = seen.find((request) => JSON.parse(request.body || '{}').method === 'notifications/initialized');
+  const listRequest = seen.find((request) => JSON.parse(request.body || '{}').method === 'tools/list');
+  assert.equal(initRequest.headers.get('mcp-protocol-version'), null);
+  assert.equal(notificationRequest.headers.get('mcp-protocol-version'), '2025-11-25');
+  assert.equal(listRequest.headers.get('mcp-protocol-version'), '2025-11-25');
 });
 
 test('AskEditor tools are exposed under a namespaced prefix', async () => {
@@ -93,6 +107,30 @@ test('AskEditor tool calls forward arguments to the matching remote MCP tool', a
   assert.equal(result.content[0].text, 'Project list');
 });
 
+test('AskEditor HTTP 401 is reported as an authentication failure instead of a generic empty catalog', async () => {
+  process.env.ASKEDITOR_API_KEY = 'invalid-test-key';
+  const seen = [];
+  globalThis.fetch = async (url, init = {}) => {
+    seen.push({ url: String(url), headers: new Headers(init.headers || {}), body: init.body || '' });
+    return new Response(JSON.stringify({ error: 'Send an AskEditor API key as Authorization: Bearer ake_live_…' }), {
+      status: 401,
+      headers: {
+        'Content-Type': 'application/json',
+        'WWW-Authenticate': 'Bearer realm="askeditor", resource_metadata="https://mcp.askeditor.com/.well-known/oauth-protected-resource"',
+      },
+    });
+  };
+
+  const status = await getAskEditorStatus();
+
+  assert.equal(status.configured, true);
+  assert.equal(status.reachable, false);
+  assert.equal(status.authenticated, false);
+  assert.equal(status.http_status, 401);
+  assert.match(status.error, /rejected ASKEDITOR_API_KEY/);
+  assert.ok(!JSON.stringify(status).includes('invalid-test-key'));
+});
+
 test('AskEditor tools remain hidden when the API key is absent', async () => {
   delete process.env.ASKEDITOR_API_KEY;
   let called = false;
@@ -103,5 +141,25 @@ test('AskEditor tools remain hidden when the API key is absent', async () => {
 
   assert.deepEqual(discovered, []);
   assert.equal(status.configured, false);
+  assert.equal(status.authenticated, false);
   assert.equal(called, false);
+});
+
+
+test('AskEditor Streamable HTTP works when the server does not issue a session ID', async () => {
+  process.env.ASKEDITOR_API_KEY = 'test-askeditor-key';
+  const seen = [];
+  const responses = [
+    () => jsonResponse({ jsonrpc: '2.0', id: 'init', result: { protocolVersion: '2025-11-25', capabilities: {}, serverInfo: { name: 'AskEditor', version: 'test' } } }),
+    () => new Response(null, { status: 202 }),
+    () => jsonResponse({ jsonrpc: '2.0', id: 'list', result: { tools } }),
+  ];
+  mockAskEditor(responses, seen);
+
+  const status = await getAskEditorStatus();
+
+  assert.equal(status.reachable, true);
+  assert.equal(status.authenticated, true);
+  assert.equal(status.available_tools, 2);
+  assert.ok(seen.every((request) => request.headers.get('mcp-session-id') === null));
 });
