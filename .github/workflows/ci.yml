@@ -7,6 +7,7 @@ on:
       - fix/api-mcp-storage-hardening
       - feat/chatgpt-mcp-oauth
       - feat/cuttingfloor-mcp-bridge
+      - feat/safe-generated-storage-cleanup
   pull_request:
     branches:
       - main
