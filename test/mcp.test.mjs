@@ -104,6 +104,7 @@ test('MCP lists voiceover and Supabase storage diagnostic tools for the agent', 
   assert.ok(names.includes('list_stock_assets'));
   assert.ok(names.includes('get_stock_asset_download_url'));
   assert.ok(names.includes('delete_stock_asset'));
+  assert.ok(names.includes('clear_generated_storage'));
   assert.ok(names.includes('import_stock_media_batch'));
   assert.ok(names.includes('prepare_video_media_pack'));
   assert.ok(names.includes('transfer_stock_assets_to_canva'));
@@ -195,4 +196,18 @@ test('MCP routes namespaced Cuttingfloor tools through the same authenticated co
     else process.env.CUTTINGFLOOR_API_KEY = previousKey;
     resetCuttingfloorCacheForTests();
   }
+});
+
+
+test('MCP generated-storage cleanup refuses the ordinary agent token', async () => {
+  const result = await requestMcp({
+    token: process.env.VOICEOVER_STUDIO_AGENT_TOKEN,
+    body: {
+      jsonrpc: '2.0', id: 8, method: 'tools/call',
+      params: { name: 'clear_generated_storage', arguments: { confirmation: 'DELETE_GENERATED_STORAGE' } },
+    },
+  });
+  assert.equal(result.status, 200);
+  assert.equal(result.body.result.isError, true);
+  assert.match(result.body.result.content[0].text, /owner OAuth session/);
 });
