@@ -32,6 +32,7 @@ test('bulk generated-storage cleanup allowlist includes only generated audio, jo
   assert.equal(isGeneratedStorageCleanupPath(`voiceover/v2/jobs/${id}.json.meta.json`), true);
   assert.equal(isGeneratedStorageCleanupPath('voiceover/v2/metadata/jobs.json'), true);
   assert.equal(isGeneratedStorageCleanupPath('voiceover/v2/metadata/jobs.json.meta.json'), true);
+  assert.equal(isGeneratedStorageCleanupPath(`voiceover/final/${id}.mp3`), true);
   assert.equal(isGeneratedStorageCleanupPath('voiceover/v2/metadata/voices.json'), false);
   assert.equal(isGeneratedStorageCleanupPath('voiceover/v2/references/' + id + '/sample.wav'), false);
   assert.equal(isGeneratedStorageCleanupPath('voiceover/v2/stock/cache/' + 'a'.repeat(64) + '.json'), false);
