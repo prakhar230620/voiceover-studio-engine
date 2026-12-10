@@ -11,6 +11,7 @@ A private, Fish Audio-powered voiceover service with a browser studio, an authen
 - Store source recordings, metadata, generated sections, and final audio in a private Supabase Storage bucket. Existing Vercel Blob objects are read as a migration fallback and copied into Supabase on first read when both providers are configured.
 - Issue short-lived signed download URLs for completed MP3 files and return them to MCP clients as downloadable audio resource links.
 - Delete generated jobs from the owner dashboard, including their stored MP3 chunks and generation metadata.
+- Owner-only generated-storage cleanup removes generated MP3 chunks, generation job records, the jobs index and Pixabay/Freesound search cache through the Supabase Storage API. Saved voice profiles, reference recordings, OAuth credentials and imported Stock Library assets are preserved.
 - Import directly downloadable public HTTPS video files into private Supabase Storage through the MCP agent, then return a short-lived signed media link/resource so an agent does not need the user to download and re-upload the file.
 - Search Pixabay images/videos and Freesound sound effects from the authenticated dashboard, REST API and MCP tools; import selected media into private Supabase Storage with SHA-256 integrity metadata, license and creator attribution.
 - Cache Pixabay and Freesound search responses for 24 hours, and issue signed 15-minute binary download links for imported assets so ChatGPT can retrieve the actual file rather than only a preview URL.
@@ -89,6 +90,7 @@ Send JSON requests to `POST /api/v1` with an `action` field. Supported actions i
 - `system.health`, `system.test` — service and Fish Audio connection checks.
 - `voices.list`, `voices.create`, `voices.delete` — private voice profile management. `voices.create` uses multipart form data with `audio`, `title`, `description`, and `consentConfirmed=true`.
 - `jobs.create`, `jobs.process`, `jobs.get`, `jobs.list`, `jobs.retry`, `jobs.delete` — create, resume, inspect, list, retry, and owner-delete voiceover jobs. Deletion removes stored audio chunks and job metadata.
+- `storage.generated.clear` — owner-only deletion of generated MP3 chunks, job records/index and stock search cache. Requires `confirmation: "DELETE_GENERATED_STORAGE"`; keeps voice profiles and reference recordings.
 
 The job API deliberately returns a job ID and processes one section per `jobs.process` call. Keep calling until `status` is `completed`, then use `downloadUrl` from the returned job. This avoids relying on a single long-running HTTP function for a complete long-form script. The MCP `get_download_url` tool returns both the signed URL and a `resource_link` with MIME type `audio/mpeg`, filename, and file size so compatible agents can retrieve the MP3 directly.
 
@@ -106,7 +108,7 @@ Use the dedicated `VOICEOVER_STUDIO_AGENT_TOKEN` from Vercel. Do not use the adm
 
 Endpoint: `/api/mcp` (Streamable HTTP / JSON-RPC).
 
-Tools: `list_voices`, `create_voice_profile`, `generate_voiceover`, `process_generation`, `get_generation_status`, `get_download_url`, `download_video_from_url`, `get_video_download_url`, `test_fish_connection`, and `test_storage_connection`. The storage check performs a private upload/readback/delete round trip and verifies SHA-256 integrity.
+Tools: `list_voices`, `create_voice_profile`, `generate_voiceover`, `process_generation`, `get_generation_status`, `get_download_url`, `download_video_from_url`, `get_video_download_url`, `test_fish_connection`, `test_storage_connection`, and the owner-OAuth-only `clear_generated_storage` tool. The storage check performs a private upload/readback/delete round trip and verifies SHA-256 integrity.
 
 ### Importing a video for Claude
 

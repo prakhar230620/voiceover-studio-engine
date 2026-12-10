@@ -3,10 +3,10 @@ export const config = { api: { bodyParser: false } };
 import { withNodeHandler } from '../lib/vercel-node.mjs';
 import {
   isAuthorized, listVoices, createVoiceProfile, createGeneration, processGeneration,
-  getGeneration, testFishConnection, testStorageConnection,
+  getGeneration, clearGeneratedStorage, testFishConnection, testStorageConnection,
 } from '../lib/core.mjs';
 import { downloadVideoFromUrl, getVideoDownloadUrl } from '../lib/video.mjs';
-import { searchStockMedia, importStockAsset, importStockAssetsBatch, createStockMediaBundle, transferStockAssetsToCanva, listStockAssets, getStockAssetDownloadUrl, deleteStockAsset } from '../lib/stock-media.mjs';
+import { searchStockMedia, importStockAsset, importStockAssetsBatch, createStockMediaBundle, transferStockAssetsToCanva, listStockAssets, getStockAssetDownloadUrl, deleteStockAsset, purgeStockSearchCache } from '../lib/stock-media.mjs';
 import { getSupabaseMcpConfig, MCP_OAUTH_SCOPES, verifySupabaseAccessToken } from '../lib/mcp-auth.mjs';
 import { callCuttingfloorTool, getCuttingfloorStatus, getCuttingfloorTools, isCuttingfloorTool } from '../lib/cuttingfloor.mjs';
 import { callFablecutTool, getFablecutStatus, getFablecutTools, isFablecutTool } from '../lib/fablecut.mjs';
@@ -252,6 +252,15 @@ const tools = [
     }
   },
   {
+    name: 'clear_generated_storage',
+    description: 'OWNER-ONLY permanent cleanup. Removes generated MP3 chunks, generation job records, the jobs index, and Pixabay/Freesound search cache objects. Preserves saved voice profiles, voice reference recordings, Freesound OAuth credentials and imported stock library items. Requires an approved owner OAuth session and the exact confirmation string.',
+    inputSchema: {
+      type: 'object', required: ['confirmation'],
+      properties: { confirmation: { type: 'string', enum: ['DELETE_GENERATED_STORAGE'] } },
+      additionalProperties: false,
+    },
+  },
+  {
     name: 'test_fish_connection',
     description: 'Test the server-side Fish Audio connector and read the connected account API credit status.',
     inputSchema: { type: 'object', properties: {}, additionalProperties: false },
@@ -348,7 +357,7 @@ async function toolsForRequest(request) {
   }));
 }
 
-async function callTool(name, args) {
+async function callTool(name, args, authContext = null) {
   if (!args || typeof args !== 'object' || Array.isArray(args)) throw new Error('Tool arguments must be a JSON object.');
   if (name === 'cuttingfloor_status') {
     if (Object.keys(args).length) throw new Error('cuttingfloor_status does not accept arguments.');
@@ -492,6 +501,24 @@ async function callTool(name, args) {
     return textResult({ ...asset, delivery_mode: 'signed_url_only' });
   }
   if (name === 'delete_stock_asset') return textResult(await deleteStockAsset(args.asset_id));
+  if (name === 'clear_generated_storage') {
+    if (authContext?.authType !== 'supabase-oauth') {
+      throw new Error('This destructive cleanup requires an approved Voiceover Studio owner OAuth session. The agent token cannot run it.');
+    }
+    if (args.confirmation !== 'DELETE_GENERATED_STORAGE') {
+      throw new Error('Explicit confirmation string is required: DELETE_GENERATED_STORAGE.');
+    }
+    const generated = await clearGeneratedStorage();
+    try {
+      const stockSearchCache = await purgeStockSearchCache();
+      return textResult({ generated, stock_search_cache: stockSearchCache });
+    } catch (error) {
+      return textResult({
+        partial: true, generated,
+        stock_search_cache: { deleted: false, error: String(error?.message || error) },
+      }, true);
+    }
+  }
   if (name === 'test_fish_connection') return textResult(await testFishConnection());
   if (name === 'test_storage_connection') return textResult(await testStorageConnection());
   throw new Error(`Unknown tool: ${name}`);
@@ -546,6 +573,7 @@ async function handler(request) {
   }
 
   const supabaseOAuthConfig = getSupabaseMcpConfig(request.url);
+  let callAuthContext = null;
   const publicDiscoveryMethod = Boolean(supabaseOAuthConfig) &&
     ['initialize', 'notifications/initialized', 'ping', 'tools/list'].includes(method);
 
@@ -567,8 +595,11 @@ async function handler(request) {
             : 'Unauthorized. A valid Voiceover Studio agent token or approved Supabase account is required.';
         return finish(response(id, { content: [{ type: 'text', text: message }], isError: true }));
       }
+      callAuthContext = auth;
     } else if (!isAuthorized(request, 'agent')) {
       return finish(rpcError(id, -32001, 'Unauthorized. Supply a Voiceover Studio agent token as a Bearer token.', 401));
+    } else if (method === 'tools/call') {
+      callAuthContext = { ok: true, authType: 'legacy-agent-token' };
     }
   }
 
@@ -589,7 +620,7 @@ async function handler(request) {
       const name = body.params?.name;
       const args = body.params?.arguments || {};
       try {
-        const result = await callTool(name, args);
+        const result = await callTool(name, args, callAuthContext);
         return finish(response(id, sanitizeMcpFileAttachments(result)));
       }
       catch (error) { return finish(response(id, textResult({ error: String(error?.message || error) }, true))); }

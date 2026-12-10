@@ -1,10 +1,10 @@
 import { withNodeHandler } from '../lib/vercel-node.mjs';
 import {
   isAuthorized, getRequestRole, getLoginRole, isValidLoginToken, listVoices, createVoiceProfile, previewVoiceProfile, deleteVoiceProfile,
-  createGeneration, processGeneration, getGeneration, listGenerations, retryGeneration, deleteGeneration,
+  createGeneration, processGeneration, getGeneration, listGenerations, retryGeneration, deleteGeneration, clearGeneratedStorage,
   testFishConnection, testStorageConnection, errorResponse, jsonResponse, audioLimit,
 } from '../lib/core.mjs';
-import { searchStockMedia, importStockAsset, importStockAssetsBatch, createStockMediaBundle, listStockAssets, getStockAssetDownloadUrl, deleteStockAsset, startFreesoundOAuth, exchangeFreesoundOAuthCode, getFreesoundOAuthStatus } from '../lib/stock-media.mjs';
+import { searchStockMedia, importStockAsset, importStockAssetsBatch, createStockMediaBundle, listStockAssets, getStockAssetDownloadUrl, deleteStockAsset, purgeStockSearchCache, startFreesoundOAuth, exchangeFreesoundOAuthCode, getFreesoundOAuthStatus } from '../lib/stock-media.mjs';
 
 export const config = { api: { bodyParser: false } };
 
@@ -125,6 +125,21 @@ async function innerHandler(request) {
     if (action === 'jobs.delete') {
       if (getRequestRole(request) !== 'owner') return jsonResponse({ error: 'Only the owner token can delete generated audio.' }, 403);
       return jsonResponse(await deleteGeneration(String(payload.jobId || '')));
+    }
+
+    if (action === 'storage.generated.clear') {
+      if (getRequestRole(request) !== 'owner') return jsonResponse({ error: 'Only the owner token can clear generated storage.' }, 403);
+      if (payload.confirmation !== 'DELETE_GENERATED_STORAGE') return jsonResponse({ error: 'Explicit confirmation is required.' }, 400);
+      const generated = await clearGeneratedStorage();
+      try {
+        const stockSearchCache = await purgeStockSearchCache();
+        return jsonResponse({ generated, stock_search_cache: stockSearchCache });
+      } catch (error) {
+        return jsonResponse({
+          partial: true, generated,
+          stock_search_cache: { deleted: false, error: String(error?.message || error) },
+        }, 207);
+      }
     }
 
     return jsonResponse({ error: 'Unknown action.' }, 404);
